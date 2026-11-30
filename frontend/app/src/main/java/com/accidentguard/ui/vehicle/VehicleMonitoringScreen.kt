@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.VehicleViewModel
 
@@ -40,8 +41,17 @@ fun VehicleMonitoringScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Vehicle Monitoring", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                title = { Text("Vehicle Monitoring", fontWeight = FontWeight.Bold, color = Color.White) },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Dashboard.route)
+                        }
+                    }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
             )
         },
         bottomBar = { BottomNavigationBar(navController = navController) }

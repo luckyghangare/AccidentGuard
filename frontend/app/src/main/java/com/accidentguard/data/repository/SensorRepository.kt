@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class SensorRepository {
-    private val api = RetrofitClient.apiService
+    private val api get() = RetrofitClient.apiService
 
     suspend fun getLatestSensorReading(token: String, vehicleId: Long): Result<SensorReading> = withContext(Dispatchers.IO) {
         try {

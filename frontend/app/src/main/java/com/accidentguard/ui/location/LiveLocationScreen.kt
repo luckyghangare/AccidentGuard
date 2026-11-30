@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import org.osmdroid.util.BoundingBox
 import android.graphics.drawable.Drawable
 import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.LocationViewModel
 import org.osmdroid.config.Configuration
@@ -113,8 +114,17 @@ fun LiveLocationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Live Safety Map", fontWeight = FontWeight.Bold, color = PrimaryBlueDark) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                title = { Text("Live Safety Map", fontWeight = FontWeight.Bold, color = Color.White) },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Dashboard.route)
+                        }
+                    }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary),
                 actions = {
                     StatusBadge(status = state.gpsStatus)
                 }

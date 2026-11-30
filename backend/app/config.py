@@ -24,13 +24,13 @@ class Settings(BaseSettings):
     FIREBASE_PROJECT_ID: Optional[str] = None
 
     # LiveKit Cloud Settings
-    LIVEKIT_URL: str
-    LIVEKIT_API_KEY: str
-    LIVEKIT_API_SECRET: str
+    LIVEKIT_URL: str = "wss://accidentguard-demo.livekit.cloud"
+    LIVEKIT_API_KEY: str = "devkey"
+    LIVEKIT_API_SECRET: str = "secret"
     LIVEKIT_TOKEN_TTL: int = 3600
 
     # JWT Settings
-    SECRET_KEY: str
+    SECRET_KEY: str = "accidentguard-local-dev-secret-key-123456"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
 

@@ -15,7 +15,7 @@ engine_kwargs = {
     "echo": settings.DEBUG,
 }
 
-if "sqlite" not in settings.DATABASE_URL:
+if "sqlite" not in settings.DATABASE_URL and ssl_ca_path.exists():
     engine_kwargs["connect_args"] = {
         "ssl": {
             "ca": str(ssl_ca_path),

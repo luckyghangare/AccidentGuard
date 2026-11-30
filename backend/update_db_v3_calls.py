@@ -13,12 +13,10 @@ from app.models import *
 def update_db():
     print(f"Connecting to database: {settings.DB_HOST}")
 
-    # Aiven MySQL requires ssl_ca
-    connect_args = {
-        "ssl": {
-            "ca": settings.DATABASE_SSL_CA_PATH
-        }
-    }
+    from pathlib import Path
+    connect_args = {}
+    if Path(settings.DATABASE_SSL_CA_PATH).exists():
+        connect_args["ssl"] = {"ca": settings.DATABASE_SSL_CA_PATH}
 
     try:
         engine = create_engine(settings.DATABASE_URL.render_as_string(hide_password=False), connect_args=connect_args)

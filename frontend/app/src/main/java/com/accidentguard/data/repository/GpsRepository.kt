@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class GpsRepository {
-    private val api = RetrofitClient.apiService
+    private val api get() = RetrofitClient.apiService
 
     suspend fun getLatestLocation(token: String, vehicleId: Long): Result<GpsLocation> = withContext(Dispatchers.IO) {
         try {

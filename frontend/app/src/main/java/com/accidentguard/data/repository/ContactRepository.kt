@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class ContactRepository {
-    private val api = RetrofitClient.apiService
+    private val api get() = RetrofitClient.apiService
 
     suspend fun getContacts(token: String): Result<List<EmergencyContact>> = withContext(Dispatchers.IO) {
         try {

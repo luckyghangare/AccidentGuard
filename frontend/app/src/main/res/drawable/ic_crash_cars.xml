@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Left car front facing right -->
+    <path
+        android:fillColor="#6C2DB9"
+        android:pathData="M18,22c-0.4,-1.2 -1.5,-2 -2.8,-2h-6.4c-1.3,0 -2.4,0.8 -2.8,2L4,28v10c0,1.1 0.9,2 2,2h2c1.1,0 2,-0.9 2,-2v-2h8v2c0,1.1 0.9,2 2,2h2c1.1,0 2,-0.9 2,-2V28L18,22z M8,32c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2s2,0.9 2,2S9.1,32 8,32z M18,32c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2s2,0.9 2,2S19.1,32 18,32z M7.7,26l1.4,-4h7.8l1.4,4H7.7z" />
+    <!-- Right car front facing left -->
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M30,22c0.4,-1.2 1.5,-2 2.8,-2h6.4c1.3,0 2.4,0.8 2.8,2L44,28v10c0,1.1 -0.9,2 -2,2h-2c-1.1,0 -2,-0.9 -2,-2v-2h-8v2c0,1.1 -0.9,2 -2,2h-2c-1.1,0 -2,-0.9 -2,-2V28L30,22z M40,32c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2s-2,0.9 -2,2S38.9,32 40,32z M30,32c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2s-2,0.9 -2,2S28.9,32 30,32z M40.3,26l-1.4,-4h-7.8l-1.4,4H40.3z" />
+    <!-- Impact explosion stars / burst -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M24,8l1.5,4.5L30,13l-4,3l1.5,4.5L24,18l-3.5,2.5L22,16l-4,-3l4.5,-0.5z" />
+    <path
+        android:fillColor="#F87171"
+        android:pathData="M21,11l-3,-3 M27,11l3,-3 M24,6V2"
+        android:strokeColor="#EF4444"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+</vector>
+

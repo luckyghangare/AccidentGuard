@@ -28,12 +28,29 @@ fun OtpVerificationScreen(
     email: String,
     role: String,
     viewModel: AuthViewModel,
+    onVerified: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var otp by remember { mutableStateOf("") }
     var timer by remember { mutableIntStateOf(60) }
     val uiState by viewModel.uiState.collectAsState()
     val isLoading = uiState is AuthUiState.Loading
+
+    LaunchedEffect(uiState) {
+        when (val state = uiState) {
+            is AuthUiState.Success -> {
+                android.widget.Toast.makeText(context, state.message, android.widget.Toast.LENGTH_SHORT).show()
+                viewModel.resetState()
+                onVerified(state.role)
+            }
+            is AuthUiState.Error -> {
+                android.widget.Toast.makeText(context, state.message, android.widget.Toast.LENGTH_LONG).show()
+                viewModel.resetState()
+            }
+            else -> {}
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (timer > 0) {

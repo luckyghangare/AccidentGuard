@@ -3,9 +3,6 @@ package com.accidentguard.ui.dashboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,354 +16,441 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.DashboardViewModel
 
-data class QuickActionItem(
+data class DashboardAction(
     val title: String,
-    val subtitle: String,
     val icon: ImageVector,
-    val containerColor: Color,
-    val iconColor: Color,
     val route: String
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     navController: NavController,
     viewModel: DashboardViewModel
 ) {
     val state by viewModel.uiState.collectAsState()
+    val scrollState = rememberScrollState()
 
-    val quickActions = listOf(
-        QuickActionItem("Live Location", "Track Map", Icons.Default.LocationOn, PrimaryBlue.copy(alpha = 0.1f), PrimaryBlue, Screen.LiveLocation.route),
-        QuickActionItem("Vehicle Status", "Sensors & MPU", Icons.Default.DirectionsCar, SecondaryTeal.copy(alpha = 0.1f), SecondaryTeal, Screen.VehicleMonitoring.route),
-        QuickActionItem("Accident History", "View Events", Icons.Default.History, WarningOrange.copy(alpha = 0.1f), WarningOrange, Screen.AccidentHistory.route),
-        QuickActionItem("Contacts", "Emergency SMS", Icons.Default.ContactPhone, SafeGreen.copy(alpha = 0.1f), SafeGreen, Screen.EmergencyContacts.route)
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+    }
+
+    val displayName = remember(state.userName) {
+        if (state.userName.isNotBlank()) state.userName.split(" ").first() else "User"
+    }
+
+    val actions = listOf(
+        DashboardAction("My Vehicles", Icons.Default.DirectionsCar, Screen.MyVehicles.route),
+        DashboardAction("Emergency Contacts", Icons.Default.People, Screen.EmergencyContacts.route),
+        DashboardAction("Live Location", Icons.Default.LocationOn, Screen.LiveLocation.route),
+        DashboardAction("History", Icons.Default.History, Screen.AccidentHistory.route)
     )
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(28.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("AccidentGuard", fontWeight = FontWeight.Bold, color = PrimaryBlue)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { navController.navigate(Screen.CrashAlert.route) }) {
-                        Icon(Icons.Default.Warning, contentDescription = "Simulate Crash", tint = DangerRed)
-                    }
-                    IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.Gray)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
-            )
-        },
-        bottomBar = { BottomNavigationBar(navController = navController) }
+        bottomBar = { BottomNavigationBar(navController = navController) },
+        containerColor = CanvasBackground
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(BackgroundLight)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .verticalScroll(scrollState)
         ) {
-            // 1. Welcome Card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = PrimaryBlue),
+            // 1. Top Header (Purple Banner with Avatar, Greeting & Notification Bell)
+            Surface(
+                color = BrandPurplePrimary,
+                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Good Morning,",
-                            fontSize = 14.sp,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
-                        Text(
-                            text = state.userName,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            color = Color.White.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(12.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { navController.navigate(Screen.UserProfile.route) }
+                    ) {
+                        // Avatar circle with white border
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Vehicle: ${state.vehicleName} • 🟢 Connected",
-                                color = Color.White,
+                                text = displayName.take(1).uppercase(),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BrandPurplePrimary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Hello, $displayName",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "👋", fontSize = 18.sp)
+                            }
+                            Text(
+                                text = "Stay safe on every ride",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                color = Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
 
+                    // Notification Bell with Badge
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.2f)),
+                            .background(Color.White.copy(alpha = 0.2f))
+                            .clickable { navController.navigate(Screen.AccidentHistory.route) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        // Red Notification Badge
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(EmergencyRed),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "1",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 2. Safety Status Banner
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+            ) {
+                // 2. Green Vehicle Monitoring Active Card
             Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = if (state.obstacleDistanceCm < 20) DangerRedBg else Color(0xFFE8F5E9)),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = ActiveGreen),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (state.obstacleDistanceCm < 20) Icons.Default.Warning else Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = if (state.obstacleDistanceCm < 20) DangerRed else SafeGreen,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = ActiveGreen,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
                     Column {
                         Text(
-                            text = "Safety System Active",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (state.obstacleDistanceCm < 20) DangerRed else SafeGreen
-                        )
-                        Text(
-                            text = state.safetyStatusText,
-                            fontSize = 15.sp,
+                            text = "Vehicle Monitoring Active",
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Your device is ready to detect accidents.",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.9f)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // 3. Real-time Telemetry Grid
-            Text("Vehicle Status & Sensors", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // Speed Card
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Current Speed", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("${state.speedKmh.toInt()} km/h", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    }
-                }
-
-                // Distance Card
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Sensors, contentDescription = null, tint = SecondaryTeal, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Obstacle Dist.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("${state.obstacleDistanceCm.toInt()} cm", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(state.obstacleStatus, fontSize = 11.sp, color = SafeGreen, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+            // 3. 2x2 Quick Actions Grid
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = actions[0].title,
+                    icon = actions[0].icon,
+                    onClick = { navController.navigate(actions[0].route) }
+                )
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = actions[1].title,
+                    icon = actions[1].icon,
+                    onClick = { navController.navigate(actions[1].route) }
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // GPS Status Card
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.GpsFixed, contentDescription = null, tint = SafeGreen, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("GPS Signal", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(state.gpsStatus, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SafeGreen)
-                    }
-                }
-
-                // Battery Card
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.BatteryStd, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Vehicle Battery", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("${state.batteryPercent}%", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = actions[2].title,
+                    icon = actions[2].icon,
+                    onClick = { navController.navigate(actions[2].route) }
+                )
+                ActionCard(
+                    modifier = Modifier.weight(1f),
+                    title = actions[3].title,
+                    icon = actions[3].icon,
+                    onClick = { navController.navigate(actions[3].route) }
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 4. Quick Actions
-            Text("Quick Actions", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    QuickActionCard(quickActions[0], navController, Modifier.weight(1f).padding(end = 6.dp))
-                    QuickActionCard(quickActions[1], navController, Modifier.weight(1f).padding(start = 6.dp))
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    QuickActionCard(quickActions[2], navController, Modifier.weight(1f).padding(end = 6.dp))
-                    QuickActionCard(quickActions[3], navController, Modifier.weight(1f).padding(start = 6.dp))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 5. Today's Driving Statistics Card
-            Text("Today's Driving Statistics", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(modifier = Modifier.height(10.dp))
-
+            // 4. Emergency / SOS Red Banner Card
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(containerColor = EmergencyRed),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { navController.navigate(Screen.EmergencyOverview.route) }
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        StatItem("Distance", "${state.distanceTodayKm} km", Icons.Default.Navigation)
-                        StatItem("Driving Time", "${state.drivingTimeMin} min", Icons.Default.AccessTime)
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_emergency),
+                            contentDescription = "SOS",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
-                    Divider(modifier = Modifier.padding(vertical = 12.dp), color = DividerGrey)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        StatItem("Max Speed", "${state.maxSpeedKmh.toInt()} km/h", Icons.Default.Speed)
-                        StatItem("Sudden Brakes", "${state.suddenBrakes}", Icons.Default.Warning)
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Emergency / SOS",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Need immediate help?",
+                            fontSize = 13.sp,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
                     }
+
+                    Icon(
+                        imageVector = Icons.Default.ArrowForwardIos,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            // 5. Current Vehicle Card
+            Text(
+                text = "Current Vehicle",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val hasVehicle = state.vehicleName != "No vehicle" && state.vehicleName != "No vehicle added"
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (hasVehicle) {
+                            navController.navigate(Screen.MyVehicles.route)
+                        } else {
+                            navController.navigate(Screen.AddVehicle.route)
+                        }
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Vehicle thumbnail icon
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(BrandPurpleLight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DirectionsCar,
+                            contentDescription = "Car",
+                            tint = BrandPurplePrimary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasVehicle) state.vehicleName else "No Vehicle Added",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (hasVehicle && state.vehicleNumber.isNotBlank()) state.vehicleNumber else "Tap to add your vehicle",
+                            fontSize = 13.sp,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        // Status chip
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (hasVehicle) ActiveGreenLight else BrandPurpleLight
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (hasVehicle) ActiveGreen else BrandPurplePrimary)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (hasVehicle) "Monitoring Active" else "Add Vehicle",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (hasVehicle) ActiveGreen else BrandPurplePrimary
+                                )
+                            }
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Details",
+                        tint = TextMuted
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            }
         }
     }
 }
 
 @Composable
-fun QuickActionCard(
-    item: QuickActionItem,
-    navController: NavController,
-    modifier: Modifier = Modifier
+fun ActionCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        modifier = modifier.clickable { navController.navigate(item.route) }
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
+        modifier = modifier
+            .height(108.dp)
+            .clickable { onClick() }
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(item.containerColor),
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(BrandPurpleLight),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(item.icon, contentDescription = null, tint = item.iconColor, modifier = Modifier.size(24.dp))
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = BrandPurplePrimary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text(item.subtitle, fontSize = 11.sp, color = TextSecondary)
-            }
-        }
-    }
-}
 
-@Composable
-fun StatItem(label: String, value: String, icon: ImageVector) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(PrimaryBlue.copy(alpha = 0.1f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
-            Text(label, fontSize = 12.sp, color = TextSecondary)
-            Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
         }
     }
 }

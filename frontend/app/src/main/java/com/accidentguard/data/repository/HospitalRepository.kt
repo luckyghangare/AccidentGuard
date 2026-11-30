@@ -15,7 +15,7 @@ import org.json.JSONObject
 import com.accidentguard.data.local.TokenManager
 
 class HospitalRepository {
-    private val api = RetrofitClient.apiService
+    private val api get() = RetrofitClient.apiService
     private val okHttpClient = OkHttpClient()
 
     suspend fun getAlerts(token: String): Result<List<EmergencyAlert>> = withContext(Dispatchers.IO) {

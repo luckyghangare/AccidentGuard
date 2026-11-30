@@ -13,7 +13,7 @@ sealed class UnifiedLoginResult {
 }
 
 class AuthRepository {
-    private val api = RetrofitClient.apiService
+    private val api get() = RetrofitClient.apiService
 
     suspend fun loginUnified(email: String, pass: String): UnifiedLoginResult = withContext(Dispatchers.IO) {
         val trimmedEmail = email.trim()

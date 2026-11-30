@@ -48,11 +48,13 @@ class TokenManager(context: Context) {
     fun getServerUrl(): String {
         val savedUrl = prefs.getString(KEY_SERVER_URL, null)
 
-        // Migrate old temporary Cloudflare Quick Tunnel URLs.
+        // Migrate old temporary Cloudflare Quick Tunnel URLs or expired domains.
         val isOldQuickTunnel = savedUrl
             ?.contains(".trycloudflare.com", ignoreCase = true) == true
+        val isDeadDomain = savedUrl
+            ?.contains("api.ritiksawarkar.me", ignoreCase = true) == true
 
-        val normalizedSavedUrl = if (!savedUrl.isNullOrBlank() && !isOldQuickTunnel) {
+        val normalizedSavedUrl = if (!savedUrl.isNullOrBlank() && !isOldQuickTunnel && !isDeadDomain) {
             normalizeServerUrl(savedUrl)
         } else {
             ""

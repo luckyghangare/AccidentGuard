@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 
 data class DashboardUiState(
     val userName: String = "",
-    val vehicleName: String = "No vehicle",
+    val vehicleName: String = "No vehicle added",
+    val vehicleNumber: String = "",
     val vehicleStatus: String = "Not connected",
     val speedKmh: Float = 0.0f,
     val obstacleDistanceCm: Float = 0.0f,
@@ -81,6 +82,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.value = _uiState.value.copy(
                     userName = userName,
                     vehicleName = vehicle.name,
+                    vehicleNumber = vehicle.vehicleNumber,
                     vehicleStatus = vehicle.status.replaceFirstChar { it.uppercase() },
                     speedKmh = gps?.speed ?: 0.0f,
                     obstacleDistanceCm = currentDist,
@@ -98,6 +100,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.value = _uiState.value.copy(
                     userName = userName,
                     vehicleName = "No vehicle added",
+                    vehicleNumber = "",
                     vehicleStatus = "Not connected",
                     speedKmh = 0.0f,
                     obstacleDistanceCm = 0.0f,

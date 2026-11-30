@@ -40,6 +40,14 @@ import com.accidentguard.ui.settings.SecuritySettingsScreen
 import com.accidentguard.ui.settings.SettingsScreen
 import com.accidentguard.ui.splash.SplashScreen
 import com.accidentguard.ui.vehicle.VehicleMonitoringScreen
+import com.accidentguard.ui.vehicle.MyVehiclesScreen
+import com.accidentguard.ui.vehicle.AddVehicleScreen
+import com.accidentguard.ui.emergency.EmergencyOverviewScreen
+import com.accidentguard.ui.emergency.EmergencyTimelineScreen
+import com.accidentguard.ui.emergency.HospitalResponseScreen
+import com.accidentguard.ui.emergency.AmbulanceTrackingScreen
+import com.accidentguard.ui.emergency.AdmissionStatusScreen
+import com.accidentguard.ui.profile.UserProfileScreen
 import com.accidentguard.viewmodel.*
 
 @Composable
@@ -371,6 +379,20 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
                 email = email,
                 role = role,
                 viewModel = viewModel(),
+                onVerified = { verifiedRole ->
+                    isAppUnlocked = true
+                    navController.navigate(
+                        if (verifiedRole == "hospital") {
+                            Screen.HospitalDashboard.route
+                        } else {
+                            Screen.Dashboard.route
+                        }
+                    ) {
+                        popUpTo(Screen.Login.route) {
+                            inclusive = true
+                        }
+                    }
+                },
                 onBack = {
                     navController.popBackStack()
                 }
@@ -400,7 +422,9 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
         composable(Screen.Register.route) {
             RegisterScreen(
                 viewModel(),
-                {},
+                {
+                    navController.popBackStack()
+                },
                 {
                     navController.popBackStack()
                 }
@@ -425,6 +449,74 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
 
         composable(Screen.CrashAlert.route) {
             CrashAlertScreen(navController, viewModel())
+        }
+
+        composable(Screen.MyVehicles.route) {
+            MyVehiclesScreen(navController, viewModel())
+        }
+
+        composable(Screen.AddVehicle.route) {
+            AddVehicleScreen(navController, viewModel())
+        }
+
+        composable(Screen.EmergencyOverview.route) {
+            EmergencyOverviewScreen(navController)
+        }
+
+        composable(
+            route = Screen.EmergencyTimeline.route,
+            arguments = listOf(
+                navArgument("accidentId") {
+                    type = NavType.StringType
+                    defaultValue = "ACC-2025-0342"
+                }
+            )
+        ) { backStackEntry ->
+            val accidentId = backStackEntry.arguments?.getString("accidentId") ?: "ACC-2025-0342"
+            EmergencyTimelineScreen(navController, accidentId)
+        }
+
+        composable(
+            route = Screen.HospitalResponse.route,
+            arguments = listOf(
+                navArgument("accidentId") {
+                    type = NavType.StringType
+                    defaultValue = "ACC-2025-0342"
+                }
+            )
+        ) { backStackEntry ->
+            val accidentId = backStackEntry.arguments?.getString("accidentId") ?: "ACC-2025-0342"
+            HospitalResponseScreen(navController, accidentId)
+        }
+
+        composable(
+            route = Screen.AmbulanceTracking.route,
+            arguments = listOf(
+                navArgument("accidentId") {
+                    type = NavType.StringType
+                    defaultValue = "ACC-2025-0342"
+                }
+            )
+        ) { backStackEntry ->
+            val accidentId = backStackEntry.arguments?.getString("accidentId") ?: "ACC-2025-0342"
+            AmbulanceTrackingScreen(navController, accidentId)
+        }
+
+        composable(
+            route = Screen.AdmissionStatus.route,
+            arguments = listOf(
+                navArgument("accidentId") {
+                    type = NavType.StringType
+                    defaultValue = "ACC-2025-0342"
+                }
+            )
+        ) { backStackEntry ->
+            val accidentId = backStackEntry.arguments?.getString("accidentId") ?: "ACC-2025-0342"
+            AdmissionStatusScreen(navController, accidentId)
+        }
+
+        composable(Screen.UserProfile.route) {
+            UserProfileScreen(navController, tokenManager)
         }
 
         // ---------------------------------------------------------

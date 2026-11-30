@@ -4,13 +4,15 @@ from app.config import settings
 
 def update_schema():
     print(f"Connecting to {settings.DB_HOST}...")
+    from pathlib import Path
+    ssl_kwargs = {'ca': settings.DATABASE_SSL_CA_PATH} if Path(settings.DATABASE_SSL_CA_PATH).exists() else None
     connection = pymysql.connect(
         host=settings.DB_HOST,
         user=settings.DB_USER,
         password=settings.DB_PASSWORD,
         database=settings.DB_NAME,
         port=settings.DB_PORT,
-        ssl={'ca': settings.DATABASE_SSL_CA_PATH}
+        ssl=ssl_kwargs
     )
     
     try:

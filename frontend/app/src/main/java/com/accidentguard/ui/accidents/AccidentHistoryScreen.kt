@@ -21,8 +21,16 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.accidentguard.data.model.Accident
 import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.AccidentViewModel
+
+data class HistoryDisplayItem(
+    val id: String,
+    val status: String,
+    val dateTime: String,
+    val isSuccess: Boolean
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,219 +39,219 @@ fun AccidentHistoryScreen(
     viewModel: AccidentViewModel
 ) {
     val state by viewModel.uiState.collectAsState()
+    var selectedFilter by remember { mutableStateOf("All") }
+
+    LaunchedEffect(Unit) {
+        viewModel.fetchAccidentHistory()
+    }
+    val filterTabs = listOf("All", "Admitted", "Resolved", "Cancelled")
+
+    val historyItems = remember(state.accidents) {
+        state.accidents.map { acc ->
+            val isCancelled = acc.status.contains("cancel", ignoreCase = true)
+            HistoryDisplayItem(
+                id = "ACC-${acc.id}",
+                status = if (isCancelled) "Cancelled" else if (acc.status == "emergency_sent") "Admitted" else "Resolved",
+                dateTime = "${acc.dateStr}, ${acc.timeStr}",
+                isSuccess = !isCancelled
+            )
+        }
+    }
+
+    val filteredList = remember(selectedFilter, historyItems) {
+        if (selectedFilter == "All") {
+            historyItems
+        } else {
+            historyItems.filter { it.status.equals(selectedFilter, ignoreCase = true) }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Event History", fontWeight = FontWeight.Bold) },
-                actions = {
+                title = {
                     Text(
-                        text = "Development Data",
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(end = 16.dp)
+                        text = "Emergency History",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Dashboard.route)
+                        }
+                    }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
             )
         },
-        bottomBar = { BottomNavigationBar(navController = navController) }
+        bottomBar = { BottomNavigationBar(navController = navController) },
+        containerColor = CanvasBackground
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(BackgroundLight)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Header
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Event History", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text("Review previous vehicle and system events.", fontSize = 14.sp, color = TextSecondary)
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("TOTAL EVENTS", fontSize = 11.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    text = "${state.totalEventsCount}",
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PrimaryBlue
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Recorded safety events",
-                                    fontSize = 14.sp,
-                                    color = TextSecondary,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Recent Events", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Text("Development Data", fontSize = 12.sp, color = TextSecondary)
-                }
-            }
-
-            if (state.isLoading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = PrimaryBlue)
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    items(state.accidents) { accident ->
-                        AccidentEventCard(accident = accident, onClick = {
-                            viewModel.selectAccident(accident)
-                        })
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                }
-            }
-        }
-
-        // Detail Bottom Sheet Dialog
-        state.selectedAccident?.let { accident ->
-            AlertDialog(
-                onDismissRequest = { viewModel.selectAccident(null) },
-                title = {
-                    Text("Accident Details", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                },
-                text = {
-                    Column {
-                        DetailDialogRow("Date", accident.dateStr)
-                        DetailDialogRow("Time", accident.timeStr)
-                        DetailDialogRow("Location", "${accident.latitude}, ${accident.longitude}")
-                        DetailDialogRow("Impact", "${accident.impactG} g")
-                        DetailDialogRow("Status", formatStatus(accident.status))
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { viewModel.selectAccident(null) }) {
-                        Text("Close", color = PrimaryBlue, fontWeight = FontWeight.Bold)
-                    }
-                },
-                shape = RoundedCornerShape(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun AccidentEventCard(accident: Accident, onClick: () -> Unit) {
-    val (statusColor, statusLabel) = when (accident.status) {
-        "emergency_sent" -> DangerRed to "Emergency Alert Sent"
-        "cancelled" -> WarningOrange to "Cancelled"
-        "false_alarm" -> SafeGreen to "False Alarm"
-        else -> PrimaryBlue to "Normal"
-    }
-
-    val dotColor = when (accident.status) {
-        "emergency_sent" -> DangerRed
-        "cancelled" -> Color.Gray
-        "false_alarm" -> SafeGreen
-        else -> PrimaryBlue
-    }
-
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+            // Filter Pills Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                filterTabs.forEach { tab ->
+                    val isSelected = selectedFilter == tab
+                    Surface(
+                        modifier = Modifier
+                            .clickable { selectedFilter = tab },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isSelected) BrandPurplePrimary else Color.White,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isSelected) BrandPurplePrimary else BorderGrey
+                        )
+                    ) {
+                        Text(
+                            text = tab,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // History Items List
+            if (state.isLoading && filteredList.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = BrandPurplePrimary)
+                }
+            } else if (filteredList.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(72.dp)
                             .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                            .background(BrandPurpleLight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = BrandPurplePrimary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = when (accident.status) {
-                            "emergency_sent" -> "Possible Accident"
-                            "false_alarm" -> "System Check"
-                            "cancelled" -> "Possible Accident"
-                            else -> "System Warning"
-                        },
-                        fontSize = 16.sp,
+                        text = "No Emergency History",
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Your rides are safe. Any detected incidents will appear here.",
+                        fontSize = 14.sp,
+                        color = TextSecondary
+                    )
                 }
-                Text(text = statusLabel, color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                items(filteredList) { item ->
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                navController.navigate(Screen.EmergencyTimeline.createRoute(item.id))
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Status Icon (Green check circle or Red close circle)
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (item.isSuccess) ActiveGreenLight else EmergencyRedLight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (item.isSuccess) Icons.Default.Check else Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = if (item.isSuccess) ActiveGreen else EmergencyRed,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = item.id,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (item.isSuccess) ActiveGreenLight else EmergencyRedLight
+                                    ) {
+                                        Text(
+                                            text = item.status,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.isSuccess) ActiveGreen else EmergencyRed,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.dateTime,
+                                    fontSize = 12.sp,
+                                    color = TextMuted
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "View Details",
+                                tint = TextMuted
+                            )
+                        }
+                    }
+                }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "${accident.dateStr} • ${accident.timeStr}",
-                fontSize = 12.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(start = 18.dp)
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Divider(color = DividerGrey)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Location", fontSize = 12.sp, color = TextSecondary)
-                    Text("Available", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Impact Force", fontSize = 12.sp, color = TextSecondary)
-                    Text("${accident.impactG} g", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DangerRed)
-                }
             }
         }
     }
-}
-
-@Composable
-fun DetailDialogRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, color = TextSecondary, fontSize = 14.sp)
-        Text(value, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-fun formatStatus(status: String): String = when (status) {
-    "emergency_sent" -> "Emergency Alert Sent"
-    "cancelled" -> "Alert Cancelled"
-    "false_alarm" -> "False Alarm"
-    else -> status.replaceFirstChar { it.uppercase() }
 }

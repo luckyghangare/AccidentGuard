@@ -43,7 +43,11 @@ class VehicleManagementViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun addVehicle(name: String, vehicleNumber: String, deviceId: String?) {
-        val token = tokenManager.getAuthToken() ?: return
+        val token = tokenManager.getAuthToken()
+        if (token.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Please login to add a vehicle", isLoading = false)
+            return
+        }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             repo.addVehicle(token, name, vehicleNumber, deviceId)

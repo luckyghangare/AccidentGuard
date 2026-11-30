@@ -8,9 +8,8 @@ import java.util.concurrent.TimeUnit
 import com.accidentguard.BuildConfig
 
 object RetrofitClient {
-    // Default fallback IP address or local dev URL. 
-    // In production, this should be replaced by a stable URL via TokenManager.
-    const val DEFAULT_BASE_URL = "https://api.ritiksawarkar.me/"
+    // Default fallback IP address or production backend URL.
+    const val DEFAULT_BASE_URL = "https://accidentguard.onrender.com/"
     
     var BASE_URL = DEFAULT_BASE_URL
         private set
