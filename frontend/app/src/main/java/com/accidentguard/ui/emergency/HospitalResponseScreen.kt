@@ -20,10 +20,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 
 data class HospitalItem(
     val name: String,
@@ -40,17 +42,37 @@ fun HospitalResponseScreen(
     navController: NavController,
     accidentId: String = "ACC-2025-0342"
 ) {
-    var selectedTab by remember { mutableStateOf(0) } // 0: Responding (2), 1: Nearby (3)
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val live = syncedList.find { it.emergencyId == accidentId }
+        ?: syncedList.firstOrNull { it.hospitalStatus != "CANCELLED" }
 
-    val respondingHospitals = listOf(
+    var selectedTab by remember { mutableStateOf(0) } // 0: Responding, 1: Nearby
+
+    val liveHospitalItem = live?.let {
+        val statusLabel = when (it.hospitalStatus.uppercase()) {
+            "ACCEPTED" -> "Accepted • Preparing Dispatch"
+            "DISPATCHED", "ON_THE_WAY" -> "Dispatched • ${it.ambulanceNumber ?: "Ambulance En Route"}"
+            "ARRIVED_AT_SCENE" -> "Ambulance At Scene"
+            "ARRIVED_AT_HOSPITAL" -> "Arrived at Hospital"
+            "ADMITTED" -> "Patient Admitted"
+            "DISCHARGED" -> "Patient Discharged"
+            "COMPLETED" -> "Response Completed"
+            "REJECTED" -> "Rejected • ${it.rejectionReason ?: "Unavailable"}"
+            else -> "Pending Response"
+        }
+        val accepted = it.hospitalStatus.uppercase() !in setOf("PENDING", "REJECTED", "CANCELLED")
         HospitalItem(
-            name = "Rameshwari Hospital",
-            distance = "2.8 km",
-            role = "Primary Responder",
-            statusText = "Accepted • Dispatching",
-            isAccepted = true,
-            isPending = false
-        ),
+            name = it.hospitalName,
+            distance = "${it.distanceKm} km",
+            role = if (accepted) "Primary Responder (Live)" else "Notified",
+            statusText = statusLabel,
+            isAccepted = accepted,
+            isPending = it.hospitalStatus.uppercase() == "PENDING"
+        )
+    }
+
+    val respondingHospitals = listOfNotNull(liveHospitalItem?.takeIf { it.isAccepted }) + listOf(
         HospitalItem(
             name = "City Care Hospital",
             distance = "4.1 km",
@@ -61,7 +83,7 @@ fun HospitalResponseScreen(
         )
     )
 
-    val nearbyHospitals = listOf(
+    val nearbyHospitals = listOfNotNull(liveHospitalItem?.takeIf { !it.isAccepted }) + listOf(
         HospitalItem(
             name = "LifeLine Hospital",
             distance = "5.6 km",
@@ -73,14 +95,6 @@ fun HospitalResponseScreen(
         HospitalItem(
             name = "Apollo Emergency Center",
             distance = "6.2 km",
-            role = null,
-            statusText = "Notified",
-            isAccepted = false,
-            isPending = false
-        ),
-        HospitalItem(
-            name = "Civil General Hospital",
-            distance = "7.8 km",
             role = null,
             statusText = "Notified",
             isAccepted = false,
@@ -136,7 +150,7 @@ fun HospitalResponseScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "Responding (2)",
+                            text = "Responding (${respondingHospitals.size})",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (selectedTab == 0) Color.White else TextSecondary
@@ -155,7 +169,7 @@ fun HospitalResponseScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "Nearby (3)",
+                            text = "Nearby (${nearbyHospitals.size})",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (selectedTab == 1) Color.White else TextSecondary

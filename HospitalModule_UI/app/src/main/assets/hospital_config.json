@@ -1,0 +1,8 @@
+{
+  "module": "AccidentGuard Hospital Module",
+  "hospital": "City Care Hospital",
+  "city": "Bhopal",
+  "state": "Madhya Pradesh",
+  "screensCount": 14,
+  "version": "1.0.0"
+}

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.accidentguard.data.local.TokenManager
 import com.accidentguard.data.repository.AccidentRepository
+import com.accidentguard.data.sync.LiveSyncHub
 import com.accidentguard.ui.notification.NotificationHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -72,15 +73,19 @@ class CrashViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!_uiState.value.isCancelled) {
                 val token = tokenManager.getAuthToken() ?: ""
-                
+                val (liveLat, liveLon) = LiveSyncHub.userLocation.value
+
                 // Real backend reporting
                 val activeVehicleRes = vehicleRepo.getVehicles(token)
-                val activeVehicleId = activeVehicleRes.getOrNull()?.firstOrNull()?.id ?: 2L
+                val firstVehicle = activeVehicleRes.getOrNull()?.firstOrNull()
+                val activeVehicleId = firstVehicle?.id ?: 2L
+                val vehicleName = firstVehicle?.name ?: _uiState.value.vehicleName
+                val vehicleNum = firstVehicle?.vehicleNumber ?: "MH31 AG 2025"
 
                 val reportRequest = com.accidentguard.data.model.AccidentCreateRequest(
                     vehicleId = activeVehicleId,
-                    latitude = 21.1458,
-                    longitude = 79.0882,
+                    latitude = liveLat,
+                    longitude = liveLon,
                     impactG = _uiState.value.impactG
                 )
                 
@@ -88,6 +93,17 @@ class CrashViewModel(application: Application) : AndroidViewModel(application) {
                 
                 reportResult.onSuccess { accident ->
                     android.util.Log.d("CrashViewModel", "Accident reported successfully. ID: ${accident.id}, Session: ${accident.callSessionId}")
+                    LiveSyncHub.reportUserEmergency(
+                        emergencyId = "ACC-LIVE-${accident.id}",
+                        backendAccidentId = accident.id,
+                        victimName = tokenManager.getUserName().ifBlank { "Driver" },
+                        victimPhone = tokenManager.getUserPhone().ifBlank { "N/A" },
+                        vehicleName = vehicleName,
+                        vehicleNumber = vehicleNum,
+                        latitude = accident.latitude,
+                        longitude = accident.longitude,
+                        impactG = accident.impactG
+                    )
                     _uiState.value = _uiState.value.copy(
                         isSent = true,
                         alertStatusMessage = "Emergency notification sent.",
@@ -114,6 +130,17 @@ class CrashViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }.onFailure {
                     android.util.Log.e("CrashViewModel", "Failed to report accident", it)
+                    val localId = "ACC-LIVE-${System.currentTimeMillis() % 10000}"
+                    LiveSyncHub.reportUserEmergency(
+                        emergencyId = localId,
+                        victimName = tokenManager.getUserName().ifBlank { "Driver" },
+                        victimPhone = tokenManager.getUserPhone().ifBlank { "N/A" },
+                        vehicleName = vehicleName,
+                        vehicleNumber = vehicleNum,
+                        latitude = liveLat,
+                        longitude = liveLon,
+                        impactG = _uiState.value.impactG
+                    )
                     _uiState.value = _uiState.value.copy(
                         isSent = false,
                         alertStatusMessage = "Failed to report accident: ${it.message}"
@@ -131,9 +158,9 @@ class CrashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (accidentId != null) {
                 accidentRepo.cancelAlert(token, accidentId)
+                LiveSyncHub.cancelUserEmergency(backendAccidentId = accidentId)
             } else {
-                // If ID is null, we are likely still in countdown, but we can call with 0 or skip
-                // For now, let's just log and skip the backend call if not reported yet
+                LiveSyncHub.cancelUserEmergency(emergencyId = LiveSyncHub.latestActiveForUser()?.emergencyId)
                 android.util.Log.d("CrashViewModel", "Alert cancelled before reporting.")
             }
 

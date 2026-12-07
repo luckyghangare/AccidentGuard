@@ -19,10 +19,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +32,9 @@ fun EmergencyOverviewScreen(
     navController: NavController,
     onInitiateLiveCall: () -> Unit = {}
 ) {
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val activeEmergency = syncedList.firstOrNull { it.hospitalStatus != "CANCELLED" }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -81,27 +86,100 @@ fun EmergencyOverviewScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                text = "No Active Emergency",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                textAlign = TextAlign.Center
-            )
+            if (activeEmergency != null) {
+                Text(
+                    text = "Active Emergency: ${activeEmergency.emergencyId}",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EmergencyRed,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = BrandPurpleLight,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Status: ${activeEmergency.hospitalStatus.replace('_', ' ')}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandPurplePrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${activeEmergency.hospitalName} • ${activeEmergency.distanceKm} km",
+                            fontSize = 13.sp,
+                            color = TextSecondary
+                        )
+                        if (!activeEmergency.ambulanceNumber.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Ambulance: ${activeEmergency.ambulanceNumber} (${activeEmergency.driverName ?: "En Route"})",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ActiveGreen
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = { navController.navigate(Screen.EmergencyTimeline.createRoute(activeEmergency.emergencyId)) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandPurplePrimary)
+                ) {
+                    Text("View Live Timeline & Tracking", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { navController.navigate(Screen.AmbulanceTracking.createRoute(activeEmergency.emergencyId)) },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Ambulance", fontSize = 13.sp, color = BrandPurplePrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = { navController.navigate(Screen.AdmissionStatus.createRoute(activeEmergency.emergencyId)) },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Admission", fontSize = 13.sp, color = BrandPurplePrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            } else {
+                Text(
+                    text = "No Active Emergency",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Text(
-                text = "Your ride is safe. In case of an accident, you can send an emergency alert.",
-                fontSize = 14.sp,
-                color = TextSecondary,
-                textAlign = TextAlign.Center,
-                lineHeight = 22.sp
-            )
+                Text(
+                    text = "Your ride is safe. In case of an accident, you can send an emergency alert.",
+                    fontSize = 14.sp,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 22.sp
+                )
 
-            Spacer(modifier = Modifier.height(48.dp))
+                Spacer(modifier = Modifier.height(48.dp))
+            }
 
             // Action Button 1: Solid Red "Report Accident / SOS"
             Button(

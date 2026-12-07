@@ -20,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 
 import com.accidentguard.data.local.TokenManager
+import com.accidentguard.hospitalmodule.ui.navigation.HospitalModuleRoot
 import com.accidentguard.ui.accidents.AccidentHistoryScreen
 import com.accidentguard.ui.call.ActiveCallScreen
 import com.accidentguard.ui.call.CallUiState
@@ -408,7 +409,19 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
         }
 
         composable(Screen.HospitalDashboard.route) {
-            HospitalDashboardScreen(navController, viewModel())
+            HospitalModuleRoot(
+                hospitalName = tokenManager.getUserName(),
+                hospitalEmail = tokenManager.getUserEmail(),
+                hospitalPhone = tokenManager.getUserPhone(),
+                hospitalCity = tokenManager.getHospitalCity(),
+                hospitalAddress = tokenManager.getHospitalAddress(),
+                onExitHospitalModule = {
+                    tokenManager.clear()
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
         }
 
         composable(Screen.LiveLocation.route) {

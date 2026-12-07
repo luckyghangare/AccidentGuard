@@ -19,9 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 
 data class TimelineStep(
     val title: String,
@@ -42,15 +44,85 @@ fun EmergencyTimelineScreen(
     navController: NavController,
     accidentId: String = "ACC-2025-0342"
 ) {
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val live = syncedList.find { it.emergencyId == accidentId }
+        ?: syncedList.firstOrNull { it.hospitalStatus != "CANCELLED" }
+
+    val status = live?.hospitalStatus?.uppercase() ?: "PENDING"
+    val hospitalName = live?.hospitalName ?: "City Care Hospital"
+    val ambText = live?.ambulanceNumber?.let { "$it (${live.driverName ?: "Team"})" } ?: "Assigning..."
+    val etaText = live?.etaMinutes?.let { "ETA: $it min (${live.distanceKm} km)" } ?: "En route..."
+
+    val isAcceptedOrLater = status in setOf("ACCEPTED", "DISPATCHED", "ON_THE_WAY", "ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "DISCHARGED", "COMPLETED")
+    val isDispatchedOrLater = status in setOf("DISPATCHED", "ON_THE_WAY", "ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "DISCHARGED", "COMPLETED")
+    val isEnRouteDone = status in setOf("ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "DISCHARGED", "COMPLETED")
+    val isArrivedHospital = status in setOf("ARRIVED_AT_HOSPITAL", "ADMITTED", "DISCHARGED", "COMPLETED")
+    val isAdmitted = status in setOf("ADMITTED", "DISCHARGED", "COMPLETED")
+
     val steps = listOf(
-        TimelineStep("Accident Detected", "10:24 AM", StepStatus.COMPLETED),
-        TimelineStep("Emergency Alert Sent", "10:24 AM", StepStatus.COMPLETED),
-        TimelineStep("Hospitals Notified", "10:25 AM", StepStatus.IN_PROGRESS, Screen.HospitalResponse.createRoute(accidentId)),
-        TimelineStep("Hospital Response", "Waiting for acceptance...", StepStatus.PENDING, Screen.HospitalResponse.createRoute(accidentId)),
-        TimelineStep("Ambulance Dispatched", "Pending...", StepStatus.PENDING, Screen.AmbulanceTracking.createRoute(accidentId)),
-        TimelineStep("En Route", "Pending...", StepStatus.PENDING, Screen.AmbulanceTracking.createRoute(accidentId)),
-        TimelineStep("Arrived at Hospital", "Pending...", StepStatus.PENDING, Screen.AdmissionStatus.createRoute(accidentId)),
-        TimelineStep("Admission", "Pending...", StepStatus.PENDING, Screen.AdmissionStatus.createRoute(accidentId))
+        TimelineStep("Accident Detected", live?.dateTime?.ifBlank { "Just now" } ?: "10:24 AM", StepStatus.COMPLETED),
+        TimelineStep("Emergency Alert Sent", "Synced live", StepStatus.COMPLETED),
+        TimelineStep(
+            "Hospitals Notified",
+            if (isAcceptedOrLater) "$hospitalName notified" else "Waiting for hospital...",
+            if (isAcceptedOrLater) StepStatus.COMPLETED else StepStatus.IN_PROGRESS,
+            Screen.HospitalResponse.createRoute(accidentId)
+        ),
+        TimelineStep(
+            "Hospital Response",
+            when {
+                status == "REJECTED" -> "Rejected: ${live?.rejectionReason ?: "Unavailable"}"
+                isAcceptedOrLater -> "Accepted by $hospitalName"
+                else -> "Waiting for acceptance..."
+            },
+            when {
+                isAcceptedOrLater -> StepStatus.COMPLETED
+                status == "REJECTED" -> StepStatus.IN_PROGRESS
+                else -> StepStatus.PENDING
+            },
+            Screen.HospitalResponse.createRoute(accidentId)
+        ),
+        TimelineStep(
+            "Ambulance Dispatched",
+            if (isDispatchedOrLater) ambText else "Pending...",
+            when {
+                isDispatchedOrLater -> StepStatus.COMPLETED
+                status == "ACCEPTED" -> StepStatus.IN_PROGRESS
+                else -> StepStatus.PENDING
+            },
+            Screen.AmbulanceTracking.createRoute(accidentId)
+        ),
+        TimelineStep(
+            "En Route",
+            when {
+                isEnRouteDone -> "Arrived at scene"
+                isDispatchedOrLater -> etaText
+                else -> "Pending..."
+            },
+            when {
+                isEnRouteDone -> StepStatus.COMPLETED
+                isDispatchedOrLater -> StepStatus.IN_PROGRESS
+                else -> StepStatus.PENDING
+            },
+            Screen.AmbulanceTracking.createRoute(accidentId)
+        ),
+        TimelineStep(
+            "Arrived at Hospital",
+            if (isArrivedHospital) hospitalName else "Pending...",
+            when {
+                isArrivedHospital -> StepStatus.COMPLETED
+                status == "ARRIVED_AT_SCENE" -> StepStatus.IN_PROGRESS
+                else -> StepStatus.PENDING
+            },
+            Screen.AdmissionStatus.createRoute(accidentId)
+        ),
+        TimelineStep(
+            "Admission",
+            if (isAdmitted) "${status.lowercase().replaceFirstChar { it.uppercase() }} at $hospitalName" else "Pending...",
+            if (isAdmitted) StepStatus.COMPLETED else StepStatus.PENDING,
+            Screen.AdmissionStatus.createRoute(accidentId)
+        )
     )
 
     Scaffold(

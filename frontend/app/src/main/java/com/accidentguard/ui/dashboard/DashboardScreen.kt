@@ -21,11 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.DashboardViewModel
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 
 data class DashboardAction(
     val title: String,
@@ -39,6 +41,9 @@ fun DashboardScreen(
     viewModel: DashboardViewModel
 ) {
     val state by viewModel.uiState.collectAsState()
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedEmergencies by syncViewModel.syncedEmergencies.collectAsState()
+    val activeSynced = syncedEmergencies.firstOrNull { it.hospitalStatus != "CANCELLED" }
     val scrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
@@ -289,7 +294,11 @@ fun DashboardScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Need immediate help?",
+                            text = if (activeSynced != null) {
+                                "Live: ${activeSynced.emergencyId} • ${activeSynced.hospitalStatus.replace('_', ' ')}"
+                            } else {
+                                "Need immediate help?"
+                            },
                             fontSize = 13.sp,
                             color = Color.White.copy(alpha = 0.9f)
                         )
