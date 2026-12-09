@@ -1,5 +1,6 @@
 package com.accidentguard.ui.vehicle
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,70 +8,315 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.*
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.LocationViewModel
 import com.accidentguard.viewmodel.VehicleViewModel
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VehicleMonitoringScreen(
     navController: NavController,
     viewModel: VehicleViewModel
 ) {
+    val colors = LocalUserColors.current
     val state by viewModel.uiState.collectAsState()
+    val locationViewModel: LocationViewModel = viewModel()
+    val locationState by locationViewModel.uiState.collectAsState()
 
-    val (statusColor, statusBg) = when (state.obstacleStatus) {
-        "CRITICAL" -> DangerRed to DangerRedBg
-        "DANGER" -> WarningOrange to Color(0xFFFFF3E0)
-        "WARNING" -> WarningOrange to Color(0xFFFFF8E1)
-        else -> SafeGreen to Color(0xFFE8F5E9)
+    val (statusColor, statusDesc) = when (state.obstacleStatus) {
+        "CRITICAL" -> UserCriticalRed to "Immediate obstacle within 10 cm — emergency braking advised"
+        "DANGER" -> UserDangerRed to "High proximity obstacle (10–20 cm) — reduce speed"
+        "WARNING" -> UserWarningOrange to "Moderate obstacle clearance (21–50 cm)"
+        "SAFE" -> UserSafeGreen to "Clear forward path (>50 cm)"
+        else -> UserElectricBlue to "Waiting for ESP32 ultrasonic & MPU6050 stream"
     }
+
+    val liveLat = if (state.latitude != 0.0) state.latitude else if (locationState.isGpsEnabled) locationState.latitude else 0.0
+    val liveLon = if (state.longitude != 0.0) state.longitude else if (locationState.isGpsEnabled) locationState.longitude else 0.0
+    val hasCoords = liveLat != 0.0 || liveLon != 0.0
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Vehicle Monitoring", fontWeight = FontWeight.Bold, color = Color.White) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Dashboard.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "Live Vehicle Monitoring",
+                subtitle = if (state.hasVehicle) "${state.vehicleName} ${if (state.vehicleNumber.isNotBlank()) "· ${state.vehicleNumber}" else ""}" else "ESP32 Telemetry & Sensors",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Dashboard.route)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                actions = {
+                    IconButton(onClick = { viewModel.refreshOnce() }) {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh telemetry",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
             )
         },
-        bottomBar = { BottomNavigationBar(navController = navController) }
+        bottomBar = { UserBottomNavigation(navController = navController) },
+        containerColor = colors.background
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(BackgroundLight)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Obstacle Detection Hero Card
+            if (!state.hasVehicle) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.warningSoftBg),
+                    border = BorderStroke(1.dp, UserWarningOrange.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DirectionsCar,
+                            contentDescription = null,
+                            tint = UserWarningOrange,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "No Vehicle Linked",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Register your vehicle to receive live ESP32 and GPS telemetry.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        TextButton(onClick = { navController.navigate(Screen.AddVehicle.route) }) {
+                            Text("Add", fontWeight = FontWeight.Bold, color = UserElectricBlue)
+                        }
+                    }
+                }
+            }
+
+            // Hero Obstacle & Speed HUD Card
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(UserDeepNavy, UserDarkBlue, Color(0xFF2356A0))
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MonitoringStatusIndicator(
+                                label = state.obstacleStatus,
+                                color = statusColor,
+                                isLivePulse = state.hasTelemetry
+                            )
+                            Text(
+                                text = "Updated: ${state.lastUpdatedText}",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column {
+                                Text(
+                                    text = "OBSTACLE CLEARANCE",
+                                    color = UserTeal,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = if (state.hasTelemetry) "${state.obstacleDistanceCm.toInt()}" else "--",
+                                        color = Color.White,
+                                        fontSize = 44.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "cm",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "SPEED",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = if (state.hasVehicle) "${state.vehicleSpeedKmh.toInt()}" else "--",
+                                        color = Color.White,
+                                        fontSize = 32.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "km/h",
+                                        color = Color.White.copy(alpha = 0.75f),
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val progress = if (state.hasTelemetry) {
+                            (state.obstacleDistanceCm / 150f).coerceIn(0.05f, 1f)
+                        } else 0f
+
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = statusColor,
+                            trackColor = Color.White.copy(alpha = 0.14f)
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = statusDesc,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            // Sensor Grid
+            Text(
+                text = "Sensor Telemetry",
+                color = colors.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VehicleMetricCard(
+                    title = "MPU6050 Acceleration",
+                    value = if (state.hasTelemetry) String.format(Locale.US, "%.2f", state.accelerationG) else "--",
+                    unit = if (state.hasTelemetry) "g" else "",
+                    statusLabel = state.mpuStatus.uppercase(),
+                    statusColor = if (state.mpuStatus == "High Impact") UserDangerRed else UserTeal,
+                    icon = Icons.Rounded.Vibration,
+                    iconColor = UserTeal,
+                    modifier = Modifier.weight(1f)
+                )
+                VehicleMetricCard(
+                    title = "Gyroscope Tilt",
+                    value = if (state.hasTelemetry) String.format(Locale.US, "%.2f", state.gyroscopeRadS) else "--",
+                    unit = if (state.hasTelemetry) "rad/s" else "",
+                    statusLabel = if (state.hasTelemetry) "ACTIVE" else "IDLE",
+                    statusColor = UserElectricBlue,
+                    icon = Icons.Rounded.ScreenRotation,
+                    iconColor = UserElectricBlue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VehicleMetricCard(
+                    title = "ESP32 Hardware",
+                    value = state.esp32Status,
+                    unit = "",
+                    statusLabel = if (state.hasTelemetry) "ONLINE" else "OFFLINE",
+                    statusColor = if (state.hasTelemetry) UserSafeGreen else UserWarningOrange,
+                    icon = Icons.Rounded.Memory,
+                    iconColor = UserElectricBlue,
+                    modifier = Modifier.weight(1f)
+                )
+                VehicleMetricCard(
+                    title = "Vehicle Battery",
+                    value = if (state.hasVehicle && state.batteryPercent > 0) "${state.batteryPercent}" else "--",
+                    unit = if (state.hasVehicle && state.batteryPercent > 0) "%" else "",
+                    statusLabel = if (state.batteryPercent in 1..20) "LOW" else "OK",
+                    statusColor = if (state.batteryPercent in 1..20) UserWarningOrange else UserSafeGreen,
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    iconColor = UserSafeGreen,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // GPS Coordinates Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                border = BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -79,202 +325,80 @@ fun VehicleMonitoringScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(statusBg),
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(UserTeal.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Sensors, contentDescription = null, tint = statusColor, modifier = Modifier.size(24.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.GpsFixed,
+                                    contentDescription = "GPS",
+                                    tint = UserTeal
+                                )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("Obstacle Detection", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text("Ultrasonic Sensor", fontSize = 12.sp, color = TextSecondary)
+                                Text(
+                                    text = "Live GPS Coordinates",
+                                    color = colors.textPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Module Status: ${state.gpsStatus}",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
 
-                        Surface(
-                            color = statusBg,
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Text(
-                                text = state.obstacleStatus,
-                                color = statusColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
+                        TextButton(onClick = { navController.navigate(Screen.LiveLocation.route) }) {
+                            Text("Open Map", color = UserElectricBlue, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Text("Distance to Obstacle", fontSize = 12.sp, color = TextSecondary)
-                            Text("${state.obstacleDistanceCm.toInt()} cm", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        }
-
-                        Icon(
-                            imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = null,
-                            tint = statusColor,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    LinearProgressIndicator(
-                        progress = (state.obstacleDistanceCm / 100f).coerceIn(0f, 1f),
-                        color = statusColor,
-                        trackColor = Color.LightGray.copy(alpha = 0.3f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Thresholds: >50cm (Safe) | 20-50cm (Warning) | 10-20cm (Danger) | <10cm (Critical)",
-                        fontSize = 11.sp,
-                        color = TextSecondary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 2. Speed & MPU6050 Motion Sensors Grid
-            Row(modifier = Modifier.fillMaxWidth()) {
-                // Speed Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(Icons.Default.Speed, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(28.dp))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("Vehicle Speed", fontSize = 12.sp, color = TextSecondary)
-                        Text("${state.vehicleSpeedKmh.toInt()} km/h", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    }
-                }
-
-                // MPU6050 Motion Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Icon(Icons.Default.Vibration, contentDescription = null, tint = SecondaryTeal, modifier = Modifier.size(28.dp))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("MPU6050 Sensor", fontSize = 12.sp, color = TextSecondary)
-                        Text("${state.accelerationG} g", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Gyro: ${state.gyroscopeRadS} rad/s", fontSize = 11.sp, color = TextSecondary)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 3. GPS Coordinates Card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("GPS Location", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        }
-
-                        Surface(
-                            color = PrimaryBlue.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = state.gpsStatus,
-                                color = PrimaryBlue,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = colors.divider)
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Latitude", fontSize = 12.sp, color = TextSecondary)
-                            Text("${state.latitude}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("LATITUDE", color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (hasCoords) String.format(Locale.US, "%.5f", liveLat) else "--",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        Column {
-                            Text("Longitude", fontSize = 12.sp, color = TextSecondary)
-                            Text("${state.longitude}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("LONGITUDE", color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (hasCoords) String.format(Locale.US, "%.5f", liveLon) else "--",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 4. Hardware Connection (ESP32) Card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-                modifier = Modifier.fillMaxWidth()
+            Button(
+                onClick = { viewModel.refreshOnce() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(SafeGreen.copy(alpha = 0.1f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Memory, contentDescription = null, tint = SafeGreen, modifier = Modifier.size(24.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("ESP32 Hardware Unit", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Text("Status: ${state.esp32Status} • Last update: ${state.lastUpdatedText}", fontSize = 12.sp, color = TextSecondary)
-                        }
-                    }
-
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SafeGreen)
-                }
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Refresh Sensor Stream", color = Color.White, fontWeight = FontWeight.Bold)
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

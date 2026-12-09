@@ -27,6 +27,7 @@ import com.accidentguard.hospitalmodule.ui.screens.DispatchAmbulanceScreen
 import com.accidentguard.hospitalmodule.ui.screens.DispatchTrackingScreen
 import com.accidentguard.hospitalmodule.ui.screens.EmergenciesScreen
 import com.accidentguard.hospitalmodule.ui.screens.EmergencyDetailScreen
+import com.accidentguard.hospitalmodule.ui.screens.HospitalEmergencyTimelineScreen
 import com.accidentguard.hospitalmodule.ui.screens.HospitalProfileScreen
 import com.accidentguard.hospitalmodule.ui.screens.NotificationsScreen
 import com.accidentguard.hospitalmodule.ui.screens.PatientAdmissionScreen
@@ -39,9 +40,11 @@ object HospitalRoutes {
     const val NOTIFICATIONS = "notifications"
     const val EMERGENCIES = "emergencies"
     const val EMERGENCY_DETAIL = "emergency_detail"
+    const val EMERGENCY_TIMELINE = "emergency_timeline"
     const val ACCIDENT_LOCATION = "accident_location"
     const val REJECT_EMERGENCY = "reject_emergency"
     const val DISPATCH_AMBULANCE = "dispatch_ambulance"
+    const val TRACKING = "tracking"
     const val DISPATCH_TRACKING = "dispatch_tracking"
     const val AMBULANCES = "ambulances"
     const val ADD_AMBULANCE = "add_ambulance"
@@ -133,7 +136,6 @@ fun HospitalNavGraph(
             ) + fadeOut(animationSpec = tween(180))
         }
     ) {
-        // Screen 1: Splash Screen
         composable(HospitalRoutes.SPLASH) {
             SplashScreen(
                 onNavigateToDashboard = {
@@ -144,12 +146,13 @@ fun HospitalNavGraph(
             )
         }
 
-        // Screen 2: Hospital Dashboard
         composable(HospitalRoutes.DASHBOARD) {
             DashboardScreen(
                 uiState = uiState,
                 currentRoute = currentRoute,
                 onNavigateBottomTab = navigateBottomTab,
+                onRefresh = { viewModel.refreshDashboard(userInitiated = true) },
+                onToggleOnlineStatus = { viewModel.toggleHospitalOnlineStatus() },
                 onOpenNotifications = { navController.navigate(HospitalRoutes.NOTIFICATIONS) },
                 onOpenEmergencies = { filter ->
                     val route = if (filter != null) {
@@ -162,6 +165,13 @@ fun HospitalNavGraph(
                 onOpenEmergencyDetail = { emergencyId ->
                     navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$emergencyId")
                 },
+                onAcceptEmergency = { id -> viewModel.acceptEmergency(id) },
+                onDispatchEmergency = { id ->
+                    navController.navigate("${HospitalRoutes.DISPATCH_AMBULANCE}/$id")
+                },
+                onTrackEmergency = { id ->
+                    navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id")
+                },
                 onOpenAmbulances = { filter ->
                     val route = if (filter != null) {
                         "${HospitalRoutes.AMBULANCES}?filter=$filter"
@@ -170,18 +180,16 @@ fun HospitalNavGraph(
                     }
                     navController.navigate(route)
                 },
-                onOpenDispatchTracking = {
-                    val active = viewModel.getLatestActiveDispatch()
-                    val targetId = active?.emergencyId ?: "ACC-2025-0338"
-                    navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$targetId")
-                },
+                onOpenAdmitPatient = { navController.navigate(HospitalRoutes.PATIENT_ADMISSION) },
                 onOpenAdmissions = { navController.navigate(HospitalRoutes.ADMISSIONS) },
+                onOpenTimeline = { id ->
+                    navController.navigate("${HospitalRoutes.EMERGENCY_TIMELINE}/$id")
+                },
                 onOpenProfile = { navigateBottomTab(HospitalRoutes.PROFILE) },
                 onExitHospitalModule = onExitHospitalModule
             )
         }
 
-        // Screen 3: Notifications
         composable(HospitalRoutes.NOTIFICATIONS) {
             NotificationsScreen(
                 uiState = uiState,
@@ -190,23 +198,28 @@ fun HospitalNavGraph(
                 onNotificationClick = { notif ->
                     viewModel.markNotificationRead(notif.id)
                     when (notif.type) {
-                        NotificationType.PATIENT_ADMITTED -> {
-                            navController.navigate(HospitalRoutes.ADMISSIONS)
-                        }
+                        NotificationType.PATIENT_ADMITTED -> navController.navigate(HospitalRoutes.ADMISSIONS)
                         NotificationType.AMBULANCE_DISPATCHED -> {
-                            val id = notif.targetEmergencyId ?: "ACC-2025-0338"
-                            navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id")
+                            val id = notif.targetEmergencyId ?: viewModel.getLatestActiveDispatch()?.emergencyId
+                            if (id != null) {
+                                navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id")
+                            } else {
+                                navigateBottomTab(HospitalRoutes.TRACKING)
+                            }
                         }
                         else -> {
-                            val id = notif.targetEmergencyId ?: "ACC-2025-0342"
-                            navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$id")
+                            val id = notif.targetEmergencyId
+                            if (id != null) {
+                                navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$id")
+                            } else {
+                                navController.navigate(HospitalRoutes.EMERGENCIES)
+                            }
                         }
                     }
                 }
             )
         }
 
-        // Screen 4: Emergencies List
         composable(
             route = "${HospitalRoutes.EMERGENCIES}?filter={filter}",
             arguments = listOf(
@@ -223,14 +236,21 @@ fun HospitalNavGraph(
                 initialFilter = filter,
                 currentRoute = currentRoute,
                 onBack = { navController.popBackStack() },
+                onRefresh = { viewModel.refreshDashboard(userInitiated = true) },
                 onNavigateBottomTab = navigateBottomTab,
                 onOpenEmergencyDetail = { id ->
                     navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$id")
+                },
+                onAcceptEmergency = { id -> viewModel.acceptEmergency(id) },
+                onDispatchEmergency = { id ->
+                    navController.navigate("${HospitalRoutes.DISPATCH_AMBULANCE}/$id")
+                },
+                onTrackEmergency = { id ->
+                    navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id")
                 }
             )
         }
 
-        // Screen 5: Emergency Details
         composable(
             route = "${HospitalRoutes.EMERGENCY_DETAIL}/{emergencyId}",
             arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
@@ -239,30 +259,34 @@ fun HospitalNavGraph(
             val emergency = uiState.emergencies.find { it.id == emergencyId }
             EmergencyDetailScreen(
                 emergency = emergency,
-                hospitalName = uiState.hospitalProfile.name,
+                hospitalProfile = uiState.hospitalProfile,
                 onBack = { navController.popBackStack() },
-                onViewMap = { id ->
-                    navController.navigate("${HospitalRoutes.ACCIDENT_LOCATION}/$id")
-                },
-                onAccept = { id ->
-                    viewModel.acceptEmergency(id)
-                },
-                onReject = { id ->
-                    navController.navigate("${HospitalRoutes.REJECT_EMERGENCY}/$id")
-                },
-                onDispatchAmbulance = { id ->
-                    navController.navigate("${HospitalRoutes.DISPATCH_AMBULANCE}/$id")
-                },
-                onTrackDispatch = { id ->
-                    navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id")
-                },
-                onAdmitPatient = { id ->
-                    navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id")
-                }
+                onViewMap = { id -> navController.navigate("${HospitalRoutes.ACCIDENT_LOCATION}/$id") },
+                onViewTimeline = { id -> navController.navigate("${HospitalRoutes.EMERGENCY_TIMELINE}/$id") },
+                onAccept = { id -> viewModel.acceptEmergency(id) },
+                onReject = { id -> navController.navigate("${HospitalRoutes.REJECT_EMERGENCY}/$id") },
+                onDispatchAmbulance = { id -> navController.navigate("${HospitalRoutes.DISPATCH_AMBULANCE}/$id") },
+                onTrackDispatch = { id -> navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id") },
+                onAdmitPatient = { id -> navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id") }
             )
         }
 
-        // Screen 6: Accident Location (In-App Map)
+        composable(
+            route = "${HospitalRoutes.EMERGENCY_TIMELINE}/{emergencyId}",
+            arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
+        ) { entry ->
+            val emergencyId = entry.arguments?.getString("emergencyId") ?: ""
+            val emergency = uiState.emergencies.find { it.id == emergencyId }
+            val dispatchRecord = uiState.dispatches[emergencyId]
+            HospitalEmergencyTimelineScreen(
+                emergency = emergency,
+                dispatchRecord = dispatchRecord,
+                onBack = { navController.popBackStack() },
+                onOpenTracking = { id -> navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id") },
+                onOpenAdmit = { id -> navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id") }
+            )
+        }
+
         composable(
             route = "${HospitalRoutes.ACCIDENT_LOCATION}/{emergencyId}",
             arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
@@ -276,7 +300,6 @@ fun HospitalNavGraph(
             )
         }
 
-        // Screen 7: Reject Emergency
         composable(
             route = "${HospitalRoutes.REJECT_EMERGENCY}/{emergencyId}",
             arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
@@ -293,7 +316,6 @@ fun HospitalNavGraph(
             )
         }
 
-        // Screen 8: Dispatch Ambulance
         composable(
             route = "${HospitalRoutes.DISPATCH_AMBULANCE}/{emergencyId}",
             arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
@@ -303,9 +325,12 @@ fun HospitalNavGraph(
             DispatchAmbulanceScreen(
                 emergency = emergency,
                 ambulances = uiState.ambulances,
+                isActionLoading = uiState.isActionLoading,
                 onBack = { navController.popBackStack() },
-                onDispatch = { id, ambulanceId ->
-                    viewModel.dispatchAmbulance(id, ambulanceId)
+                onDispatch = { id, ambulanceId, onDone ->
+                    viewModel.dispatchAmbulance(id, ambulanceId, onResult = onDone)
+                },
+                onDispatchSuccessNavigate = { id ->
                     navController.navigate("${HospitalRoutes.DISPATCH_TRACKING}/$id") {
                         popUpTo("${HospitalRoutes.DISPATCH_AMBULANCE}/$id") { inclusive = true }
                     }
@@ -313,30 +338,45 @@ fun HospitalNavGraph(
             )
         }
 
-        // Screen 9: Dispatch Tracking
+        // Bottom Nav Tracking Tab
+        composable(HospitalRoutes.TRACKING) {
+            val activeDispatch = viewModel.getLatestActiveDispatch()
+            DispatchTrackingScreen(
+                dispatchRecord = activeDispatch,
+                hospitalProfile = uiState.hospitalProfile,
+                currentRoute = currentRoute,
+                showBottomBar = true,
+                onBack = { navController.popBackStack() },
+                onNavigateBottomTab = navigateBottomTab,
+                onRefreshTracking = { viewModel.refreshDashboard(userInitiated = true) },
+                onViewMap = { id -> navController.navigate("${HospitalRoutes.ACCIDENT_LOCATION}/$id") },
+                onViewTimeline = { id -> navController.navigate("${HospitalRoutes.EMERGENCY_TIMELINE}/$id") },
+                onUpdateStep = { id, nextStep -> viewModel.updateDispatchStep(id, nextStep) },
+                onAdmitPatient = { id -> navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id") }
+            )
+        }
+
+        // Case-specific Dispatch Tracking screen
         composable(
             route = "${HospitalRoutes.DISPATCH_TRACKING}/{emergencyId}",
             arguments = listOf(navArgument("emergencyId") { type = NavType.StringType })
         ) { entry ->
             val emergencyId = entry.arguments?.getString("emergencyId") ?: ""
-            val dispatchRecord = uiState.dispatches[emergencyId]
-                ?: uiState.dispatches.values.firstOrNull()
+            val dispatchRecord = uiState.dispatches[emergencyId] ?: viewModel.getLatestActiveDispatch()
             DispatchTrackingScreen(
                 dispatchRecord = dispatchRecord,
+                hospitalProfile = uiState.hospitalProfile,
+                currentRoute = currentRoute,
+                showBottomBar = false,
                 onBack = { navController.popBackStack() },
-                onViewMap = { id ->
-                    navController.navigate("${HospitalRoutes.ACCIDENT_LOCATION}/$id")
-                },
-                onUpdateStep = { id, nextStep ->
-                    viewModel.updateDispatchStep(id, nextStep)
-                },
-                onAdmitPatient = { id ->
-                    navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id")
-                }
+                onRefreshTracking = { viewModel.refreshDashboard(userInitiated = true) },
+                onViewMap = { id -> navController.navigate("${HospitalRoutes.ACCIDENT_LOCATION}/$id") },
+                onViewTimeline = { id -> navController.navigate("${HospitalRoutes.EMERGENCY_TIMELINE}/$id") },
+                onUpdateStep = { id, nextStep -> viewModel.updateDispatchStep(id, nextStep) },
+                onAdmitPatient = { id -> navController.navigate("${HospitalRoutes.PATIENT_ADMISSION}?emergencyId=$id") }
             )
         }
 
-        // Screen 10: Ambulance List
         composable(
             route = "${HospitalRoutes.AMBULANCES}?filter={filter}",
             arguments = listOf(
@@ -355,23 +395,22 @@ fun HospitalNavGraph(
                 onBack = { navController.popBackStack() },
                 onNavigateBottomTab = navigateBottomTab,
                 onAddAmbulance = { navController.navigate(HospitalRoutes.ADD_AMBULANCE) },
-                onUpdateAmbulanceStatus = { id, status ->
-                    viewModel.updateAmbulanceStatus(id, status)
+                onUpdateAmbulanceStatus = { id, status, onDone ->
+                    viewModel.updateAmbulanceStatus(id, status, onDone)
                 }
             )
         }
 
-        // Screen 11: Add Ambulance
         composable(HospitalRoutes.ADD_AMBULANCE) {
             AddAmbulanceScreen(
+                isActionLoading = uiState.isActionLoading,
                 onBack = { navController.popBackStack() },
-                onSaveAmbulance = { reg, type, driver, phone, status ->
-                    viewModel.addAmbulance(reg, type, driver, phone, status)
+                onSaveAmbulance = { reg, type, driver, phone, status, onDone ->
+                    viewModel.addAmbulance(reg, type, driver, phone, status, onDone)
                 }
             )
         }
 
-        // Screen 12: Patient Admission
         composable(
             route = "${HospitalRoutes.PATIENT_ADMISSION}?emergencyId={emergencyId}",
             arguments = listOf(
@@ -383,14 +422,25 @@ fun HospitalNavGraph(
             )
         ) { entry ->
             val emergencyId = entry.arguments?.getString("emergencyId")
-            val matchedEmergency = uiState.emergencies.find { it.id == emergencyId }
             PatientAdmissionScreen(
                 initialEmergencyId = emergencyId,
-                initialVictimName = matchedEmergency?.victimName,
                 emergencies = uiState.emergencies,
+                isActionLoading = uiState.isActionLoading,
                 onBack = { navController.popBackStack() },
-                onSaveAdmission = { emId, name, age, gender, injury, dt, type, status, notes ->
-                    viewModel.admitPatient(emId, name, age, gender, injury, dt, type, status, notes)
+                onSaveAdmission = { emId, name, phone, email, veh, injury, cond, priority, dt, notes, onDone ->
+                    viewModel.admitPatient(
+                        emergencyId = emId,
+                        patientName = name,
+                        contactPhone = phone,
+                        contactEmail = email,
+                        vehicleInfo = veh,
+                        injuryDescription = injury,
+                        medicalCondition = cond,
+                        admissionPriority = priority,
+                        admissionDateTime = dt,
+                        notes = notes,
+                        onResult = onDone
+                    )
                 },
                 onNavigateToAdmissions = {
                     navController.navigate(HospitalRoutes.ADMISSIONS) {
@@ -402,33 +452,24 @@ fun HospitalNavGraph(
             )
         }
 
-        // Screen 13: Admissions
         composable(HospitalRoutes.ADMISSIONS) {
             AdmissionsScreen(
                 uiState = uiState,
                 onBack = { navController.popBackStack() },
-                onNewAdmission = {
-                    navController.navigate(HospitalRoutes.PATIENT_ADMISSION)
-                },
-                onToggleStatus = { patientId ->
-                    viewModel.toggleAdmissionStatus(patientId)
-                },
-                onOpenEmergency = { emId ->
-                    navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$emId")
-                }
+                onNewAdmission = { navController.navigate(HospitalRoutes.PATIENT_ADMISSION) },
+                onToggleStatus = { patientId -> viewModel.toggleAdmissionStatus(patientId) },
+                onOpenEmergency = { emId -> navController.navigate("${HospitalRoutes.EMERGENCY_DETAIL}/$emId") }
             )
         }
 
-        // Screen 14: Hospital Profile
         composable(HospitalRoutes.PROFILE) {
             HospitalProfileScreen(
                 profile = uiState.hospitalProfile,
                 currentRoute = currentRoute,
                 onBack = { navController.popBackStack() },
                 onNavigateBottomTab = navigateBottomTab,
-                onUpdateProfile = { updated ->
-                    viewModel.updateHospitalProfile(updated)
-                }
+                onUpdateProfile = { updated -> viewModel.updateHospitalProfile(updated) },
+                onLogout = onExitHospitalModule
             )
         }
     }

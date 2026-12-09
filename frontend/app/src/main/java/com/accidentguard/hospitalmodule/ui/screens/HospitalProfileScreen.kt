@@ -17,14 +17,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,19 +50,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.models.HospitalProfile
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
 import com.accidentguard.hospitalmodule.theme.CardBorder
-import com.accidentguard.hospitalmodule.theme.DangerRedBg
-import com.accidentguard.hospitalmodule.theme.DangerRedText
+import com.accidentguard.hospitalmodule.theme.DeepNavy
 import com.accidentguard.hospitalmodule.theme.DividerColor
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.EmergencyRedBg
+import com.accidentguard.hospitalmodule.theme.EmergencyRedText
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
+import com.accidentguard.hospitalmodule.theme.MedicalBlueLight
 import com.accidentguard.hospitalmodule.theme.SuccessGreenBg
 import com.accidentguard.hospitalmodule.theme.SuccessGreenText
 import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
-import com.accidentguard.hospitalmodule.ui.components.HospitalBottomBar
+import com.accidentguard.hospitalmodule.ui.components.HospitalBottomNavigation
 import com.accidentguard.hospitalmodule.ui.components.HospitalCard
 import com.accidentguard.hospitalmodule.ui.components.HospitalGradientTopBar
 import com.accidentguard.hospitalmodule.ui.components.HospitalOutlinedButton
@@ -75,7 +78,8 @@ fun HospitalProfileScreen(
     currentRoute: String,
     onBack: () -> Unit,
     onNavigateBottomTab: (String) -> Unit,
-    onUpdateProfile: (HospitalProfile) -> Unit
+    onUpdateProfile: (HospitalProfile) -> Unit,
+    onLogout: (() -> Unit)? = null
 ) {
     var isEditing by remember { mutableStateOf(false) }
     var name by remember(profile) { mutableStateOf(profile.name) }
@@ -91,11 +95,12 @@ fun HospitalProfileScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             HospitalGradientTopBar(
                 title = "Hospital Profile",
+                subtitle = "Facility & Operations Status",
                 onNavigationClick = onBack,
                 actions = {
                     IconButton(onClick = {
@@ -111,17 +116,13 @@ fun HospitalProfileScreen(
                         }
                         isEditing = !isEditing
                     }) {
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = "Edit Profile",
-                            tint = White
-                        )
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit Profile", tint = White)
                     }
                 }
             )
         },
         bottomBar = {
-            HospitalBottomBar(
+            HospitalBottomNavigation(
                 currentRoute = currentRoute,
                 onNavigate = onNavigateBottomTab
             )
@@ -135,7 +136,6 @@ fun HospitalProfileScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top Hospital Header Card
             HospitalCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -146,13 +146,13 @@ fun HospitalProfileScreen(
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .background(LightPurple, CircleShape),
+                            .background(MedicalBlueLight, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.LocalHospital,
+                            imageVector = Icons.Rounded.LocalHospital,
                             contentDescription = null,
-                            tint = PrimaryPurple,
+                            tint = MedicalBlue,
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -162,32 +162,31 @@ fun HospitalProfileScreen(
                             text = profile.name,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = DeepNavy
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         StatusPillBadge(
-                            text = if (profile.isActive) "Active" else "Inactive",
-                            backgroundColor = if (profile.isActive) SuccessGreenBg else DangerRedBg,
-                            textColor = if (profile.isActive) SuccessGreenText else DangerRedText
+                            text = if (profile.isActive) "Online • Active" else "Offline • Inactive",
+                            backgroundColor = if (profile.isActive) SuccessGreenBg else EmergencyRedBg,
+                            textColor = if (profile.isActive) SuccessGreenText else EmergencyRedText
                         )
                     }
                 }
             }
 
             if (!isEditing) {
-                // View Mode Details Card
                 HospitalCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        ProfileInfoRow(Icons.Filled.Email, "Email", profile.email)
+                        ProfileInfoRow(Icons.Rounded.Email, "Email", profile.email.ifBlank { "Not configured" })
                         HorizontalDivider(color = DividerColor, modifier = Modifier.padding(vertical = 12.dp))
-                        ProfileInfoRow(Icons.Filled.Phone, "Phone", profile.phone)
+                        ProfileInfoRow(Icons.Rounded.Phone, "Phone", profile.phone.ifBlank { "Not configured" })
                         HorizontalDivider(color = DividerColor, modifier = Modifier.padding(vertical = 12.dp))
-                        ProfileInfoRow(Icons.Filled.LocationOn, "Address", profile.address)
+                        ProfileInfoRow(Icons.Rounded.LocationOn, "Address", profile.address.ifBlank { "Not configured" })
                         HorizontalDivider(color = DividerColor, modifier = Modifier.padding(vertical = 12.dp))
-                        ProfileInfoRow(Icons.Filled.LocationCity, "City", profile.city)
+                        ProfileInfoRow(Icons.Rounded.LocationCity, "City", profile.city.ifBlank { "Not configured" })
                         HorizontalDivider(color = DividerColor, modifier = Modifier.padding(vertical = 12.dp))
                         ProfileInfoRow(
-                            Icons.Filled.MyLocation,
+                            Icons.Rounded.MyLocation,
                             "GPS Coordinates",
                             "${profile.latitude}, ${profile.longitude}"
                         )
@@ -195,13 +194,23 @@ fun HospitalProfileScreen(
                 }
 
                 PurpleGradientButton(
-                    text = "Edit Profile",
+                    text = "Edit Hospital Profile",
                     onClick = { isEditing = true },
-                    leadingIcon = Icons.Filled.Edit,
+                    leadingIcon = Icons.Rounded.Edit,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (onLogout != null) {
+                    HospitalOutlinedButton(
+                        text = "Logout Session",
+                        onClick = onLogout,
+                        borderColor = EmergencyRed,
+                        textColor = EmergencyRed,
+                        leadingIcon = Icons.AutoMirrored.Rounded.Logout,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             } else {
-                // Edit Mode Form
                 HospitalCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -213,17 +222,17 @@ fun HospitalProfileScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Hospital Active Status",
+                                text = "Hospital Online Status",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = DeepNavy
                             )
                             Switch(
                                 checked = isActive,
                                 onCheckedChange = { isActive = it },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = White,
-                                    checkedTrackColor = PrimaryPurple
+                                    checkedTrackColor = MedicalBlue
                                 )
                             )
                         }
@@ -231,22 +240,14 @@ fun HospitalProfileScreen(
                         ProfileEditField("Hospital Name", name) { name = it }
                         ProfileEditField("Email", email) { email = it }
                         ProfileEditField("Phone", phone) { phone = it }
-                        ProfileEditField("Hospital Address", address) { address = it }
+                        ProfileEditField("Address", address) { address = it }
                         ProfileEditField("City", city) { city = it }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            ProfileEditField(
-                                label = "Latitude",
-                                value = latitude,
-                                modifier = Modifier.weight(1f)
-                            ) { latitude = it }
-                            ProfileEditField(
-                                label = "Longitude",
-                                value = longitude,
-                                modifier = Modifier.weight(1f)
-                            ) { longitude = it }
+                            ProfileEditField("Latitude", latitude, Modifier.weight(1f)) { latitude = it }
+                            ProfileEditField("Longitude", longitude, Modifier.weight(1f)) { longitude = it }
                         }
                     }
                 }
@@ -272,7 +273,7 @@ fun HospitalProfileScreen(
                     )
                     PurpleGradientButton(
                         text = "Save Changes",
-                        leadingIcon = Icons.Filled.Check,
+                        leadingIcon = Icons.Rounded.Check,
                         onClick = {
                             if (name.isBlank() || email.isBlank() || phone.isBlank()) {
                                 scope.launch {
@@ -293,7 +294,7 @@ fun HospitalProfileScreen(
                                 )
                                 isEditing = false
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("Hospital profile updated successfully.")
+                                    snackbarHostState.showSnackbar("Hospital profile updated.")
                                 }
                             }
                         },
@@ -318,13 +319,13 @@ private fun ProfileInfoRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .background(LightPurple, RoundedCornerShape(10.dp)),
+                .background(MedicalBlueLight, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = PrimaryPurple,
+                tint = MedicalBlue,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -350,9 +351,9 @@ private fun ProfileEditField(
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PrimaryPurple,
+            focusedBorderColor = MedicalBlue,
             unfocusedBorderColor = CardBorder,
-            focusedLabelColor = PrimaryPurple,
+            focusedLabelColor = MedicalBlue,
             focusedContainerColor = White,
             unfocusedContainerColor = White
         ),

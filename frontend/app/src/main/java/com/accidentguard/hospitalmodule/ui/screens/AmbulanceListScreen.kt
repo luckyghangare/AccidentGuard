@@ -1,6 +1,6 @@
 ﻿package com.accidentguard.hospitalmodule.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,57 +11,53 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.data.HospitalUiState
 import com.accidentguard.hospitalmodule.models.Ambulance
 import com.accidentguard.hospitalmodule.models.AmbulanceStatus
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
 import com.accidentguard.hospitalmodule.theme.CardBorder
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
-import com.accidentguard.hospitalmodule.theme.TextMuted
-import com.accidentguard.hospitalmodule.theme.TextPrimary
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.DividerColor
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
-import com.accidentguard.hospitalmodule.ui.components.AmbulanceStatusBadge
+import com.accidentguard.hospitalmodule.ui.components.AmbulanceStatusCard
 import com.accidentguard.hospitalmodule.ui.components.EmptyStateCard
-import com.accidentguard.hospitalmodule.ui.components.FilterTabItem
-import com.accidentguard.hospitalmodule.ui.components.HospitalBottomBar
-import com.accidentguard.hospitalmodule.ui.components.HospitalCard
+import com.accidentguard.hospitalmodule.ui.components.HospitalBottomNavigation
 import com.accidentguard.hospitalmodule.ui.components.HospitalGradientTopBar
-import com.accidentguard.hospitalmodule.ui.components.SegmentedFilterRow
+import com.accidentguard.hospitalmodule.ui.components.HospitalSearchBar
+import kotlinx.coroutines.launch
 
 @Composable
 fun AmbulanceListScreen(
@@ -71,22 +67,25 @@ fun AmbulanceListScreen(
     onBack: () -> Unit,
     onNavigateBottomTab: (String) -> Unit,
     onAddAmbulance: () -> Unit,
-    onUpdateAmbulanceStatus: (String, AmbulanceStatus) -> Unit
+    onUpdateAmbulanceStatus: (String, AmbulanceStatus, (Result<String>) -> Unit) -> Unit
 ) {
-    var selectedTab by remember(initialFilter) { mutableStateOf(initialFilter ?: "All") }
-    var searchVisible by remember { mutableStateOf(false) }
+    var selectedFilter by remember(initialFilter) { mutableStateOf(initialFilter ?: "All") }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedAmbulanceForStatus by remember { mutableStateOf<Ambulance?>(null) }
+    var selectedAmbulanceForDetails by remember { mutableStateOf<Ambulance?>(null) }
 
-    val allCount = uiState.ambulances.size
-    val availableCount = uiState.ambulances.count { it.status == AmbulanceStatus.AVAILABLE }
-    val dispatchedCount = uiState.ambulances.count { it.status == AmbulanceStatus.DISPATCHED }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    val filtered = remember(uiState.ambulances, selectedTab, searchQuery) {
+    val statusFilters = listOf("All", "Available", "Dispatched", "On The Way", "Busy", "Offline")
+
+    val filtered = remember(uiState.ambulances, selectedFilter, searchQuery) {
         uiState.ambulances.filter { amb ->
-            val matchesTab = when (selectedTab) {
+            val matchesStatus = when (selectedFilter) {
                 "Available" -> amb.status == AmbulanceStatus.AVAILABLE
                 "Dispatched" -> amb.status == AmbulanceStatus.DISPATCHED
+                "On The Way" -> amb.status == AmbulanceStatus.ON_THE_WAY
+                "Busy" -> amb.status == AmbulanceStatus.BUSY
+                "Offline" -> amb.status == AmbulanceStatus.OFFLINE
                 else -> true
             }
             val q = searchQuery.trim()
@@ -94,30 +93,22 @@ fun AmbulanceListScreen(
                 amb.registrationNumber.contains(q, ignoreCase = true) ||
                 amb.driverName.contains(q, ignoreCase = true) ||
                 amb.vehicleType.contains(q, ignoreCase = true)
-            matchesTab && matchesQuery
+            matchesStatus && matchesQuery
         }
     }
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             HospitalGradientTopBar(
-                title = "Ambulances",
+                title = "Ambulance Fleet",
+                subtitle = "${uiState.availableAmbulancesCount} of ${uiState.totalAmbulancesCount} units available",
                 onNavigationClick = onBack,
                 actions = {
-                    IconButton(onClick = {
-                        searchVisible = !searchVisible
-                        if (!searchVisible) searchQuery = ""
-                    }) {
-                        Icon(
-                            imageVector = if (searchVisible) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = "Search ambulances",
-                            tint = White
-                        )
-                    }
                     IconButton(onClick = onAddAmbulance) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = Icons.Rounded.Add,
                             contentDescription = "Add Ambulance",
                             tint = White
                         )
@@ -128,14 +119,14 @@ fun AmbulanceListScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onAddAmbulance,
-                containerColor = PrimaryPurple,
+                containerColor = DeepNavy,
                 contentColor = White,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text("Add Ambulance", fontWeight = FontWeight.SemiBold) }
             )
         },
         bottomBar = {
-            HospitalBottomBar(
+            HospitalBottomNavigation(
                 currentRoute = currentRoute,
                 onNavigate = onNavigateBottomTab
             )
@@ -146,56 +137,61 @@ fun AmbulanceListScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (searchVisible) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search reg no, driver, or vehicle type...") },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = PrimaryPurple)
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryPurple,
-                        unfocusedBorderColor = CardBorder,
-                        focusedContainerColor = White,
-                        unfocusedContainerColor = White
-                    ),
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HospitalSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search ambulance reg no, driver, vehicle type..."
+                )
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                )
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    statusFilters.forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { selectedFilter = filter },
+                            label = { Text(filter, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DeepNavy,
+                                selectedLabelColor = White,
+                                containerColor = White,
+                                labelColor = TextSecondary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedFilter == filter,
+                                borderColor = CardBorder
+                            )
+                        )
+                    }
+                }
             }
-
-            SegmentedFilterRow(
-                tabs = listOf(
-                    FilterTabItem("All", "All ($allCount)"),
-                    FilterTabItem("Available", "Available ($availableCount)"),
-                    FilterTabItem("Dispatched", "Dispatched ($dispatchedCount)")
-                ),
-                selectedKey = selectedTab,
-                onSelect = { selectedTab = it }
-            )
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.padding(16.dp)) {
                     EmptyStateCard(
-                        icon = Icons.Filled.LocalShipping,
-                        title = "No ambulances found",
-                        subtitle = "No ambulances match the current filter or search."
+                        icon = Icons.Rounded.LocalShipping,
+                        title = "No Ambulances Found",
+                        subtitle = "No fleet units match the selected status or search query."
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 84.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filtered, key = { it.id }) { ambulance ->
-                        AmbulanceItemCard(
+                        AmbulanceStatusCard(
                             ambulance = ambulance,
-                            onClick = { selectedAmbulanceForStatus = ambulance }
+                            onClick = { selectedAmbulanceForDetails = ambulance }
                         )
                     }
                 }
@@ -203,26 +199,47 @@ fun AmbulanceListScreen(
         }
     }
 
-    selectedAmbulanceForStatus?.let { amb ->
+    selectedAmbulanceForDetails?.let { amb ->
         var chosenStatus by remember(amb) { mutableStateOf(amb.status) }
         AlertDialog(
-            onDismissRequest = { selectedAmbulanceForStatus = null },
+            onDismissRequest = { selectedAmbulanceForDetails = null },
             containerColor = White,
             title = {
                 Text(
-                    text = "${amb.registrationNumber} Status",
+                    text = amb.registrationNumber,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = DeepNavy
                 )
             },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "${amb.vehicleType}\nDriver: ${amb.driverName} (${amb.driverPhone})",
                         fontSize = 13.sp,
                         color = TextSecondary
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    if (!amb.assignedEmergencyId.isNullOrBlank()) {
+                        Text(
+                            text = "Assigned Emergency: ${amb.assignedEmergencyId}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MedicalBlue
+                        )
+                    }
+                    if (!amb.currentLocation.isNullOrBlank()) {
+                        Text(
+                            text = "Location: ${amb.currentLocation}",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = DividerColor)
+                    Text(
+                        text = "Update Unit Status",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepNavy
+                    )
                     AmbulanceStatus.entries.forEach { status ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -231,102 +248,31 @@ fun AmbulanceListScreen(
                             RadioButton(
                                 selected = chosenStatus == status,
                                 onClick = { chosenStatus = status },
-                                colors = RadioButtonDefaults.colors(selectedColor = PrimaryPurple)
+                                colors = RadioButtonDefaults.colors(selectedColor = MedicalBlue)
                             )
-                            Text(text = status.label, fontSize = 14.sp, color = TextPrimary)
+                            Text(text = status.label, fontSize = 13.sp, color = DeepNavy)
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onUpdateAmbulanceStatus(amb.id, chosenStatus)
-                    selectedAmbulanceForStatus = null
+                    onUpdateAmbulanceStatus(amb.id, chosenStatus) { res ->
+                        scope.launch {
+                            res.onSuccess { msg -> snackbarHostState.showSnackbar(msg) }
+                            res.onFailure { err -> snackbarHostState.showSnackbar(err.message ?: "Update failed") }
+                        }
+                    }
+                    selectedAmbulanceForDetails = null
                 }) {
-                    Text("Save", color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                    Text("Save Status", color = MedicalBlue, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { selectedAmbulanceForStatus = null }) {
-                    Text("Cancel", color = TextSecondary)
+                TextButton(onClick = { selectedAmbulanceForDetails = null }) {
+                    Text("Close", color = TextSecondary)
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun AmbulanceItemCard(
-    ambulance: Ambulance,
-    onClick: () -> Unit
-) {
-    HospitalCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .background(LightPurple, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocalShipping,
-                    contentDescription = null,
-                    tint = PrimaryPurple,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = ambulance.registrationNumber,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = ambulance.vehicleType,
-                    fontSize = 12.sp,
-                    color = PrimaryPurple,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Driver: ${ambulance.driverName}",
-                        fontSize = 13.sp,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Phone,
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = ambulance.driverPhone,
-                        fontSize = 12.sp,
-                        color = TextMuted
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-            AmbulanceStatusBadge(status = ambulance.status)
-        }
     }
 }

@@ -4,22 +4,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val HospitalColorScheme = lightColorScheme(
-    primary = PrimaryPurple,
+private val HealthcareColorScheme = lightColorScheme(
+    primary = MedicalBlue,
     onPrimary = White,
-    primaryContainer = LightPurple,
-    onPrimaryContainer = DarkPurple,
-    secondary = DarkPurple,
+    primaryContainer = MedicalBlueLight,
+    onPrimaryContainer = DeepNavy,
+    secondary = TealAccent,
     onSecondary = White,
-    secondaryContainer = SoftLavender,
-    onSecondaryContainer = DarkPurple,
-    background = BackgroundColor,
+    secondaryContainer = TealLight,
+    onSecondaryContainer = DeepNavy,
+    tertiary = DeepNavy,
+    onTertiary = White,
+    background = HealthcareBackground,
     onBackground = TextPrimary,
     surface = White,
     onSurface = TextPrimary,
-    surfaceVariant = LightPurple,
+    surfaceVariant = SurfaceMuted,
     onSurfaceVariant = TextSecondary,
-    error = DangerRed,
+    error = EmergencyRed,
     onError = White,
     outline = CardBorder
 )
@@ -27,7 +29,7 @@ private val HospitalColorScheme = lightColorScheme(
 @Composable
 fun HospitalModuleTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = HospitalColorScheme,
+        colorScheme = HealthcareColorScheme,
         typography = HospitalTypography,
         content = content
     )

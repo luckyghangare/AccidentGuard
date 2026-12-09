@@ -28,6 +28,7 @@ import com.accidentguard.data.service.AccidentGuardMessagingService
 import com.accidentguard.ui.navigation.AccidentGuardNavGraph
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.AccidentGuardTheme
+import com.accidentguard.ui.theme.ThemePreferenceManager
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -64,8 +65,12 @@ class MainActivity : ComponentActivity() {
         askNotificationPermission()
         logFcmToken()
 
+        ThemePreferenceManager.syncFromStorage(this)
+
         setContent {
-            AccidentGuardTheme {
+            val themeMode by ThemePreferenceManager.themeMode.collectAsState()
+            val darkTheme = com.accidentguard.ui.theme.shouldUseDarkTheme(themeMode)
+            AccidentGuardTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

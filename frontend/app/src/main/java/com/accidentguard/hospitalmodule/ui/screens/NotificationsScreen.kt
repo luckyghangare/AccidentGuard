@@ -16,14 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Hotel
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -43,15 +44,17 @@ import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.data.HospitalUiState
 import com.accidentguard.hospitalmodule.models.HospitalNotification
 import com.accidentguard.hospitalmodule.models.NotificationType
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
-import com.accidentguard.hospitalmodule.theme.DangerRed
-import com.accidentguard.hospitalmodule.theme.DangerRedBg
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.EmergencyRedBg
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
+import com.accidentguard.hospitalmodule.theme.MedicalBlueLight
 import com.accidentguard.hospitalmodule.theme.SuccessGreen
 import com.accidentguard.hospitalmodule.theme.SuccessGreenBg
+import com.accidentguard.hospitalmodule.theme.TealAccent
+import com.accidentguard.hospitalmodule.theme.TealLight
 import com.accidentguard.hospitalmodule.theme.TextMuted
-import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
 import com.accidentguard.hospitalmodule.ui.components.EmptyStateCard
@@ -81,16 +84,17 @@ fun NotificationsScreen(
     }
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         topBar = {
             HospitalGradientTopBar(
                 title = "Notifications",
+                subtitle = "$unreadCount unread",
                 onNavigationClick = onBack,
                 actions = {
                     if (unreadCount > 0) {
                         IconButton(onClick = onMarkAllRead) {
                             Icon(
-                                imageVector = Icons.Filled.DoneAll,
+                                imageVector = Icons.Rounded.DoneAll,
                                 contentDescription = "Mark all read",
                                 tint = White
                             )
@@ -117,9 +121,9 @@ fun NotificationsScreen(
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.padding(16.dp)) {
                     EmptyStateCard(
-                        icon = Icons.Filled.NotificationsNone,
-                        title = "No unread notifications",
-                        subtitle = "You're all caught up with hospital alerts."
+                        icon = Icons.Rounded.NotificationsNone,
+                        title = "No Notifications",
+                        subtitle = "Incoming crash alerts, dispatches, and admission updates will appear here."
                     )
                 }
             } else {
@@ -147,16 +151,16 @@ private fun NotificationCard(
     onClick: () -> Unit
 ) {
     val (icon, tint, bg) = when (notification.type) {
-        NotificationType.NEW_EMERGENCY -> Triple(Icons.Filled.Warning, DangerRed, DangerRedBg)
-        NotificationType.AMBULANCE_DISPATCHED -> Triple(Icons.Filled.LocalShipping, PrimaryPurple, LightPurple)
-        NotificationType.PATIENT_ADMITTED -> Triple(Icons.Filled.Hotel, PrimaryPurple, LightPurple)
-        NotificationType.EMERGENCY_ACCEPTED -> Triple(Icons.Filled.CheckCircle, SuccessGreen, SuccessGreenBg)
+        NotificationType.NEW_EMERGENCY -> Triple(Icons.Rounded.Warning, EmergencyRed, EmergencyRedBg)
+        NotificationType.AMBULANCE_DISPATCHED -> Triple(Icons.Rounded.LocalShipping, TealAccent, TealLight)
+        NotificationType.PATIENT_ADMITTED -> Triple(Icons.Rounded.Hotel, MedicalBlue, MedicalBlueLight)
+        NotificationType.EMERGENCY_ACCEPTED -> Triple(Icons.Rounded.CheckCircle, SuccessGreen, SuccessGreenBg)
     }
 
     HospitalCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        containerColor = if (notification.isRead) White else Color(0xFFFCF9FF)
+        containerColor = if (notification.isRead) White else Color(0xFFF8FBFF)
     ) {
         Row(
             modifier = Modifier
@@ -167,7 +171,7 @@ private fun NotificationCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .background(bg, CircleShape),
+                    .background(bg, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -186,7 +190,7 @@ private fun NotificationCard(
                         text = notification.title,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = DeepNavy,
                         modifier = Modifier.weight(1f, fill = false),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -196,7 +200,7 @@ private fun NotificationCard(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(DangerRed, CircleShape)
+                                .background(EmergencyRed, CircleShape)
                         )
                     }
                 }
@@ -211,14 +215,14 @@ private fun NotificationCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = notification.timestamp,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = TextMuted
                 )
             }
 
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = "Open",
                 tint = TextSecondary
             )

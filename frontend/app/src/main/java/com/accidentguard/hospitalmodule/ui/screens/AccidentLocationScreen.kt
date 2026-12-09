@@ -1,6 +1,5 @@
 ﻿package com.accidentguard.hospitalmodule.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,6 +17,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
@@ -45,14 +44,16 @@ import androidx.compose.ui.unit.sp
 import com.accidentguard.data.sync.LiveSyncHub
 import com.accidentguard.hospitalmodule.models.EmergencyAlert
 import com.accidentguard.hospitalmodule.models.HospitalProfile
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
-import com.accidentguard.hospitalmodule.theme.DangerRed
+import com.accidentguard.hospitalmodule.theme.DeepNavy
 import com.accidentguard.hospitalmodule.theme.DividerColor
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
+import com.accidentguard.hospitalmodule.theme.MedicalBlueLight
 import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
+import com.accidentguard.hospitalmodule.ui.components.EmptyStateCard
 import com.accidentguard.hospitalmodule.ui.components.HospitalCard
 import com.accidentguard.hospitalmodule.ui.components.HospitalGradientTopBar
 import com.accidentguard.hospitalmodule.ui.components.HospitalOsmMapView
@@ -72,21 +73,22 @@ fun AccidentLocationScreen(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var showLocationDetails by remember { mutableStateOf(false) }
 
-    val emergencyId = emergency?.id ?: "ACC-2025-0342"
-    val accLat = emergency?.latitude ?: 23.2120
-    val accLon = emergency?.longitude ?: 77.4345
-    val hospLat = hospitalProfile.latitude.toDoubleOrNull() ?: 23.2599
-    val hospLon = hospitalProfile.longitude.toDoubleOrNull() ?: 77.4126
+    val hasValidCoords = emergency?.hasValidCoordinates == true
+    val emergencyId = emergency?.id ?: "Incident Map"
+    val accLat = emergency?.latitude ?: 0.0
+    val accLon = emergency?.longitude ?: 0.0
+    val hospLat = hospitalProfile.latitude.toDoubleOrNull() ?: 21.1458
+    val hospLon = hospitalProfile.longitude.toDoubleOrNull() ?: 79.0882
 
-    val liveDistanceKm = remember(accLat, accLon, hospLat, hospLon) {
-        LiveSyncHub.calculateDistanceKm(accLat, accLon, hospLat, hospLon)
+    val liveDistanceKm = remember(accLat, accLon, hospLat, hospLon, hasValidCoords) {
+        if (hasValidCoords) LiveSyncHub.calculateDistanceKm(accLat, accLon, hospLat, hospLon) else 0.0
     }
-    val liveEtaMin = remember(liveDistanceKm) {
-        LiveSyncHub.estimateEtaMinutes(liveDistanceKm)
+    val liveEtaMin = remember(liveDistanceKm, hasValidCoords) {
+        if (hasValidCoords) LiveSyncHub.estimateEtaMinutes(liveDistanceKm) else 0
     }
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         topBar = {
             HospitalGradientTopBar(
                 title = "Accident Location",
@@ -95,6 +97,23 @@ fun AccidentLocationScreen(
             )
         }
     ) { innerPadding ->
+        if (!hasValidCoords) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                EmptyStateCard(
+                    icon = Icons.Rounded.LocationOff,
+                    title = "Live Location Unavailable",
+                    subtitle = "GPS coordinates for this emergency are not available yet. Please check back or refresh alerts."
+                )
+            }
+            return@Scaffold
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -116,7 +135,6 @@ fun AccidentLocationScreen(
                 onMapReady = { map -> mapViewRef = map }
             )
 
-            // Live Zoom & Fit Controls
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -130,11 +148,11 @@ fun AccidentLocationScreen(
                 ) {
                     Column {
                         IconButton(onClick = { mapViewRef?.controller?.zoomIn() }) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = TextPrimary)
+                            Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = DeepNavy)
                         }
                         HorizontalDivider(color = DividerColor, modifier = Modifier.width(42.dp))
                         IconButton(onClick = { mapViewRef?.controller?.zoomOut() }) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = TextPrimary)
+                            Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = DeepNavy)
                         }
                     }
                 }
@@ -151,20 +169,19 @@ fun AccidentLocationScreen(
                             )
                             mapViewRef?.zoomToBoundingBox(box, true, 120)
                         }) {
-                            Icon(Icons.Rounded.FitScreen, contentDescription = "Fit Route", tint = PrimaryPurple)
+                            Icon(Icons.Rounded.FitScreen, contentDescription = "Fit Route", tint = MedicalBlue)
                         }
                         HorizontalDivider(color = DividerColor, modifier = Modifier.width(42.dp))
                         IconButton(onClick = {
                             mapViewRef?.controller?.animateTo(GeoPoint(accLat, accLon))
                             mapViewRef?.controller?.setZoom(16.0)
                         }) {
-                            Icon(Icons.Rounded.MyLocation, contentDescription = "Center on Accident", tint = DangerRed)
+                            Icon(Icons.Rounded.MyLocation, contentDescription = "Center on Accident", tint = EmergencyRed)
                         }
                     }
                 }
             }
 
-            // Bottom Route Summary Card
             HospitalCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -182,11 +199,11 @@ fun AccidentLocationScreen(
                                 text = emergencyId,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = DeepNavy
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Distance: $liveDistanceKm km  •  ETA: $liveEtaMin min",
+                                text = "Distance: $liveDistanceKm km  •  Est. ETA: $liveEtaMin min",
                                 fontSize = 14.sp,
                                 color = TextSecondary,
                                 fontWeight = FontWeight.Medium
@@ -210,7 +227,7 @@ fun AccidentLocationScreen(
         }
     }
 
-    if (showLocationDetails) {
+    if (showLocationDetails && emergency != null) {
         AlertDialog(
             onDismissRequest = { showLocationDetails = false },
             containerColor = White,
@@ -218,28 +235,28 @@ fun AccidentLocationScreen(
                 Text(
                     text = "Live GPS & Route Details",
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = DeepNavy
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LocationInfoRow(
                         icon = Icons.Rounded.LocationOn,
-                        iconTint = DangerRed,
+                        iconTint = EmergencyRed,
                         title = "Accident Site",
-                        detail = "${emergency?.location ?: "Reported Location"}\nLandmark: ${emergency?.landmark ?: "Active GPS Coordinates"}\nGPS: ${String.format(Locale.US, "%.5f, %.5f", accLat, accLon)}"
+                        detail = "${emergency.location}\nGPS: ${String.format(Locale.US, "%.5f, %.5f", accLat, accLon)}"
                     )
                     HorizontalDivider(color = DividerColor)
                     LocationInfoRow(
                         icon = Icons.Rounded.LocalHospital,
-                        iconTint = PrimaryPurple,
+                        iconTint = MedicalBlue,
                         title = hospitalProfile.name,
-                        detail = "${hospitalProfile.address}\nGPS: ${String.format(Locale.US, "%.5f, %.5f", hospLat, hospLon)}"
+                        detail = "${hospitalProfile.address.ifBlank { hospitalProfile.city }}\nGPS: ${String.format(Locale.US, "%.5f, %.5f", hospLat, hospLon)}"
                     )
                     HorizontalDivider(color = DividerColor)
                     LocationInfoRow(
                         icon = Icons.Rounded.DirectionsCar,
-                        iconTint = PrimaryPurple,
+                        iconTint = MedicalBlue,
                         title = "Route Estimate",
                         detail = "Direct Distance: $liveDistanceKm km • Est. Arrival: $liveEtaMin min"
                     )
@@ -247,7 +264,7 @@ fun AccidentLocationScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLocationDetails = false }) {
-                    Text("Close", color = PrimaryPurple, fontWeight = FontWeight.SemiBold)
+                    Text("Close", color = MedicalBlue, fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -262,13 +279,14 @@ private fun LocationInfoRow(
     detail: String
 ) {
     Row(verticalAlignment = Alignment.Top) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .background(LightPurple, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
+        Surface(
+            color = MedicalBlueLight,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.padding(top = 2.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+            Box(modifier = Modifier.padding(7.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.padding(0.dp))
+            }
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column {

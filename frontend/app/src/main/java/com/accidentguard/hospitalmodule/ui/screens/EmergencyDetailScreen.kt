@@ -1,5 +1,7 @@
 ﻿package com.accidentguard.hospitalmodule.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,22 +15,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Hotel
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -41,19 +50,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.models.EmergencyAlert
 import com.accidentguard.hospitalmodule.models.EmergencySeverity
 import com.accidentguard.hospitalmodule.models.EmergencyStatus
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
-import com.accidentguard.hospitalmodule.theme.DangerRed
-import com.accidentguard.hospitalmodule.theme.DangerRedBg
-import com.accidentguard.hospitalmodule.theme.DangerRedText
-import com.accidentguard.hospitalmodule.theme.InfoBlue
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.models.HospitalProfile
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.EmergencyRedBg
+import com.accidentguard.hospitalmodule.theme.EmergencyRedText
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
+import com.accidentguard.hospitalmodule.theme.MedicalBlueLight
 import com.accidentguard.hospitalmodule.theme.SuccessGreen
 import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
@@ -72,25 +83,39 @@ import kotlinx.coroutines.launch
 @Composable
 fun EmergencyDetailScreen(
     emergency: EmergencyAlert?,
-    hospitalName: String,
+    hospitalProfile: HospitalProfile,
     onBack: () -> Unit,
     onViewMap: (String) -> Unit,
+    onViewTimeline: (String) -> Unit,
     onAccept: (String) -> Unit,
     onReject: (String) -> Unit,
     onDispatchAmbulance: (String) -> Unit,
     onTrackDispatch: (String) -> Unit,
     onAdmitPatient: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             HospitalGradientTopBar(
-                title = "Emergency Detail",
-                onNavigationClick = onBack
+                title = "Emergency Details",
+                subtitle = emergency?.id,
+                onNavigationClick = onBack,
+                actions = {
+                    if (emergency != null) {
+                        IconButton(onClick = { onViewTimeline(emergency.id) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timeline,
+                                contentDescription = "View Timeline",
+                                tint = White
+                            )
+                        }
+                    }
+                }
             )
         }
     ) { innerPadding ->
@@ -102,13 +127,16 @@ fun EmergencyDetailScreen(
                     .padding(16.dp)
             ) {
                 EmptyStateCard(
-                    icon = Icons.Filled.Warning,
-                    title = "Emergency not found",
-                    subtitle = "The requested emergency record could not be loaded."
+                    icon = Icons.Rounded.Warning,
+                    title = "Emergency Not Found",
+                    subtitle = "The requested emergency record is no longer available."
                 )
             }
             return@Scaffold
         }
+
+        val hospLat = hospitalProfile.latitude.toDoubleOrNull() ?: 21.1458
+        val hospLon = hospitalProfile.longitude.toDoubleOrNull() ?: 79.0882
 
         Column(
             modifier = Modifier
@@ -118,7 +146,7 @@ fun EmergencyDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header Card with ID, DateTime, Location
+            // Header Summary Card
             HospitalCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -130,7 +158,7 @@ fun EmergencyDetailScreen(
                             text = emergency.id,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = DeepNavy
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             EmergencyStatusBadge(status = emergency.status)
@@ -142,10 +170,10 @@ fun EmergencyDetailScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.AccessTime,
+                            imageVector = Icons.Rounded.AccessTime,
                             contentDescription = null,
-                            tint = PrimaryPurple,
-                            modifier = Modifier.size(18.dp)
+                            tint = MedicalBlue,
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -159,14 +187,14 @@ fun EmergencyDetailScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.LocationOn,
+                            imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
-                            tint = DangerRed,
-                            modifier = Modifier.size(18.dp)
+                            tint = EmergencyRed,
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${emergency.location} (${emergency.landmark})",
+                            text = "${emergency.location} • ${emergency.landmark}",
                             fontSize = 13.sp,
                             color = TextPrimary,
                             fontWeight = FontWeight.Medium
@@ -175,95 +203,164 @@ fun EmergencyDetailScreen(
                 }
             }
 
-            // Live OpenStreetMap Preview Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(175.dp)
-            ) {
-                HospitalOsmMapView(
-                    accidentLat = emergency.latitude,
-                    accidentLon = emergency.longitude,
-                    accidentTitle = emergency.id,
-                    accidentSnippet = emergency.location,
-                    hospitalLat = 23.2599,
-                    hospitalLon = 77.4126,
-                    hospitalTitle = hospitalName,
-                    modifier = Modifier.fillMaxSize(),
-                    showRoute = false,
-                    interactive = false
-                )
-
-                Button(
-                    onClick = { onViewMap(emergency.id) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryPurple,
-                        contentColor = White
-                    ),
+            // Victim & Vehicle Information Card
+            HospitalCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(12.dp)
-                        .height(38.dp)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Map,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "View Map",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .background(MedicalBlueLight, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MedicalBlue,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = emergency.victimName?.ifBlank { "Reported Victim" } ?: "Reported Victim",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepNavy
+                        )
+                        Text(
+                            text = "Phone: ${emergency.victimPhone?.ifBlank { "Unavailable" } ?: "Unavailable"}",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "Vehicle: ${emergency.vehicleName ?: "Vehicle"} (${emergency.vehicleNumber ?: "N/A"})",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    if (!emergency.victimPhone.isNullOrBlank() && emergency.victimPhone != "N/A") {
+                        IconButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${emergency.victimPhone}"))
+                                    )
+                                } catch (_: Exception) {
+                                    scope.launch { snackbarHostState.showSnackbar("Unable to open dialer") }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(MedicalBlueLight, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Call, contentDescription = "Call Victim", tint = MedicalBlue)
+                        }
+                    }
                 }
             }
 
-            // Accident Details Description
+            // Live Map Preview or Unavailable State
+            if (emergency.hasValidCoordinates) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                ) {
+                    HospitalOsmMapView(
+                        accidentLat = emergency.latitude,
+                        accidentLon = emergency.longitude,
+                        accidentTitle = emergency.id,
+                        accidentSnippet = emergency.location,
+                        hospitalLat = hospLat,
+                        hospitalLon = hospLon,
+                        hospitalTitle = hospitalProfile.name,
+                        modifier = Modifier.fillMaxSize(),
+                        showRoute = false,
+                        interactive = false
+                    )
+
+                    Button(
+                        onClick = { onViewMap(emergency.id) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DeepNavy,
+                            contentColor = White
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(12.dp)
+                            .height(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Map,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Open Full Map",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else {
+                EmptyStateCard(
+                    icon = Icons.Rounded.LocationOff,
+                    title = "GPS Coordinates Unavailable",
+                    subtitle = "Live map preview will load once valid accident coordinates are received."
+                )
+            }
+
+            // Accident Details Card
             HospitalCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Accident Details",
+                        text = "Incident Telemetry & Notes",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = DeepNavy
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = emergency.description,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                 }
             }
 
-            // 3 Metric Stat Boxes: Victims, Vehicles, Severity
+            // 3 Stat Tiles
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailMetricTile(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Filled.Group,
-                    iconColor = InfoBlue,
-                    label = "Victims",
-                    value = emergency.victimsCount.toString()
+                    icon = Icons.Rounded.Group,
+                    iconColor = MedicalBlue,
+                    label = "Impact Force",
+                    value = "${emergency.impactG}G"
                 )
                 DetailMetricTile(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Filled.DirectionsCar,
-                    iconColor = TextPrimary,
-                    label = "Vehicles",
-                    value = emergency.vehiclesCount.toString()
+                    icon = Icons.Rounded.DirectionsCar,
+                    iconColor = DeepNavy,
+                    label = "Distance",
+                    value = if (emergency.distanceKm > 0) "${emergency.distanceKm} km" else "--"
                 )
                 val sevColor = when (emergency.severity) {
-                    EmergencySeverity.HIGH -> DangerRed
+                    EmergencySeverity.CRITICAL, EmergencySeverity.HIGH -> EmergencyRed
                     EmergencySeverity.MEDIUM -> WarningOrange
                     EmergencySeverity.LOW -> SuccessGreen
                 }
                 DetailMetricTile(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Filled.Warning,
+                    icon = Icons.Rounded.Warning,
                     iconColor = sevColor,
                     label = "Severity",
                     value = emergency.severity.label,
@@ -271,39 +368,31 @@ fun EmergencyDetailScreen(
                 )
             }
 
-            // Rejection details card if rejected
+            // Rejection summary if rejected
             if (emergency.status == EmergencyStatus.REJECTED && emergency.rejectionReason != null) {
                 HospitalCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = DangerRedBg,
-                    borderColor = DangerRed.copy(alpha = 0.35f)
+                    containerColor = EmergencyRedBg,
+                    borderColor = EmergencyRed.copy(alpha = 0.35f)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = "Rejection Recorded",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = DangerRedText
+                            color = EmergencyRedText
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Reason: ${emergency.rejectionReason}",
-                            fontSize = 13.sp,
-                            color = TextPrimary
-                        )
+                        Text(text = "Reason: ${emergency.rejectionReason}", fontSize = 13.sp, color = TextPrimary)
                         if (!emergency.rejectionRemarks.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Remarks: ${emergency.rejectionRemarks}",
-                                fontSize = 13.sp,
-                                color = TextSecondary
-                            )
+                            Text(text = "Remarks: ${emergency.rejectionRemarks}", fontSize = 13.sp, color = TextSecondary)
                         }
                     }
                 }
             }
 
-            // Action Buttons based on Status
+            // Action Buttons
             when (emergency.status) {
                 EmergencyStatus.PENDING -> {
                     Row(
@@ -313,20 +402,20 @@ fun EmergencyDetailScreen(
                         HospitalOutlinedButton(
                             text = "Reject",
                             onClick = { onReject(emergency.id) },
-                            borderColor = DangerRed.copy(alpha = 0.7f),
-                            textColor = DangerRed,
-                            leadingIcon = Icons.Filled.Close,
+                            borderColor = EmergencyRed,
+                            textColor = EmergencyRed,
+                            leadingIcon = Icons.Rounded.Close,
                             modifier = Modifier.weight(1f)
                         )
                         PurpleGradientButton(
-                            text = "Accept",
+                            text = "Accept Case",
                             onClick = {
                                 onAccept(emergency.id)
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("Emergency ${emergency.id} accepted! You can now dispatch an ambulance.")
+                                    snackbarHostState.showSnackbar("Emergency ${emergency.id} accepted.")
                                 }
                             },
-                            leadingIcon = Icons.Filled.Check,
+                            leadingIcon = Icons.Rounded.Check,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -336,37 +425,37 @@ fun EmergencyDetailScreen(
                     PurpleGradientButton(
                         text = "Dispatch Ambulance",
                         onClick = { onDispatchAmbulance(emergency.id) },
-                        leadingIcon = Icons.Filled.LocalShipping,
+                        leadingIcon = Icons.Rounded.LocalShipping,
                         modifier = Modifier.fillMaxWidth()
                     )
                     HospitalOutlinedButton(
                         text = "Admit Patient",
                         onClick = { onAdmitPatient(emergency.id) },
-                        leadingIcon = Icons.Filled.Hotel,
+                        leadingIcon = Icons.Rounded.Hotel,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 EmergencyStatus.DISPATCHED -> {
                     PurpleGradientButton(
-                        text = "Track Dispatch",
+                        text = "Track Live Ambulance",
                         onClick = { onTrackDispatch(emergency.id) },
-                        leadingIcon = Icons.Filled.LocalShipping,
+                        leadingIcon = Icons.Rounded.MyLocation,
                         modifier = Modifier.fillMaxWidth()
                     )
                     HospitalOutlinedButton(
                         text = "Admit Patient",
                         onClick = { onAdmitPatient(emergency.id) },
-                        leadingIcon = Icons.Filled.Hotel,
+                        leadingIcon = Icons.Rounded.Hotel,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                EmergencyStatus.COMPLETED -> {
-                    HospitalOutlinedButton(
-                        text = "Admit Patient",
-                        onClick = { onAdmitPatient(emergency.id) },
-                        leadingIcon = Icons.Filled.Hotel,
+                EmergencyStatus.ADMITTED, EmergencyStatus.COMPLETED -> {
+                    PurpleGradientButton(
+                        text = "View Case Timeline",
+                        onClick = { onViewTimeline(emergency.id) },
+                        leadingIcon = Icons.Rounded.Timeline,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -391,7 +480,7 @@ private fun DetailMetricTile(
     iconColor: Color,
     label: String,
     value: String,
-    valueColor: Color = TextPrimary,
+    valueColor: Color = DeepNavy,
     modifier: Modifier = Modifier
 ) {
     HospitalCard(
@@ -407,7 +496,7 @@ private fun DetailMetricTile(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(LightPurple, RoundedCornerShape(10.dp)),
+                    .background(MedicalBlueLight, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -418,15 +507,11 @@ private fun DetailMetricTile(
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
+            Text(text = label, fontSize = 11.sp, color = TextSecondary)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
-                fontSize = 17.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = valueColor
             )

@@ -2,6 +2,7 @@
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,28 +40,31 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.models.AmbulanceStatus
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
 import com.accidentguard.hospitalmodule.theme.CardBorder
-import com.accidentguard.hospitalmodule.theme.DangerRed
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
 import com.accidentguard.hospitalmodule.theme.SuccessGreen
-import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
 import com.accidentguard.hospitalmodule.ui.components.HospitalCard
 import com.accidentguard.hospitalmodule.ui.components.HospitalGradientTopBar
+import com.accidentguard.hospitalmodule.ui.components.HospitalOutlinedButton
 import com.accidentguard.hospitalmodule.ui.components.PurpleGradientButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAmbulanceScreen(
+    isActionLoading: Boolean,
     onBack: () -> Unit,
     onSaveAmbulance: (
         registrationNumber: String,
         vehicleType: String,
         driverName: String,
         driverPhone: String,
-        initialStatus: AmbulanceStatus
+        initialStatus: AmbulanceStatus,
+        onDone: (Result<String>) -> Unit
     ) -> Unit
 ) {
     val vehicleTypes = listOf(
@@ -80,13 +87,15 @@ fun AddAmbulanceScreen(
     var regError by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
+    var apiError by remember { mutableStateOf<String?>(null) }
     var showSuccessDialog by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         topBar = {
             HospitalGradientTopBar(
                 title = "Add Ambulance",
+                subtitle = "Register Fleet Unit",
                 onNavigationClick = onBack
             )
         }
@@ -104,6 +113,13 @@ fun AddAmbulanceScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Text(
+                        text = "Vehicle & Driver Details",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeepNavy
+                    )
+
                     OutlinedTextField(
                         value = registrationNumber,
                         onValueChange = {
@@ -111,13 +127,14 @@ fun AddAmbulanceScreen(
                             regError = null
                         },
                         label = { Text("Registration Number *") },
-                        placeholder = { Text("e.g. MP04 IJ 7890") },
+                        placeholder = { Text("e.g. MH31 AB 1234") },
+                        leadingIcon = { Icon(Icons.Rounded.DirectionsCar, contentDescription = null, tint = MedicalBlue) },
                         singleLine = true,
                         isError = regError != null,
-                        supportingText = regError?.let { err -> { Text(err, color = DangerRed) } },
+                        supportingText = regError?.let { err -> { Text(err, color = EmergencyRed) } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors(),
+                        colors = fleetFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -132,7 +149,7 @@ fun AddAmbulanceScreen(
                             label = { Text("Vehicle Type *") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = vehicleTypeExpanded) },
                             shape = RoundedCornerShape(12.dp),
-                            colors = fieldColors(),
+                            colors = fleetFieldColors(),
                             modifier = Modifier
                                 .menuAnchor()
                                 .fillMaxWidth()
@@ -160,13 +177,14 @@ fun AddAmbulanceScreen(
                             nameError = null
                         },
                         label = { Text("Driver Name *") },
-                        placeholder = { Text("e.g. Manoj Tiwari") },
+                        placeholder = { Text("Enter assigned driver full name") },
+                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = MedicalBlue) },
                         singleLine = true,
                         isError = nameError != null,
-                        supportingText = nameError?.let { err -> { Text(err, color = DangerRed) } },
+                        supportingText = nameError?.let { err -> { Text(err, color = EmergencyRed) } },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors(),
+                        colors = fleetFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -179,13 +197,14 @@ fun AddAmbulanceScreen(
                             }
                         },
                         label = { Text("Driver Phone *") },
-                        placeholder = { Text("e.g. 9876543210") },
+                        placeholder = { Text("10-digit mobile number") },
+                        leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null, tint = MedicalBlue) },
                         singleLine = true,
                         isError = phoneError != null,
-                        supportingText = phoneError?.let { err -> { Text(err, color = DangerRed) } },
+                        supportingText = phoneError?.let { err -> { Text(err, color = EmergencyRed) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors(),
+                        colors = fleetFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -200,7 +219,7 @@ fun AddAmbulanceScreen(
                             label = { Text("Initial Status *") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
                             shape = RoundedCornerShape(12.dp),
-                            colors = fieldColors(),
+                            colors = fleetFieldColors(),
                             modifier = Modifier
                                 .menuAnchor()
                                 .fillMaxWidth()
@@ -223,38 +242,64 @@ fun AddAmbulanceScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            if (apiError != null) {
+                Text(
+                    text = apiError ?: "",
+                    color = EmergencyRed,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
-            PurpleGradientButton(
-                text = "Save Ambulance",
-                onClick = {
-                    var valid = true
-                    if (registrationNumber.isBlank()) {
-                        regError = "Registration number is required"
-                        valid = false
-                    }
-                    if (driverName.isBlank()) {
-                        nameError = "Driver name is required"
-                        valid = false
-                    }
-                    val digitsOnly = driverPhone.filter { it.isDigit() }
-                    if (digitsOnly.length < 10) {
-                        phoneError = "Enter a valid 10-digit phone number"
-                        valid = false
-                    }
-                    if (valid) {
-                        onSaveAmbulance(
-                            registrationNumber,
-                            vehicleType,
-                            driverName,
-                            driverPhone,
-                            initialStatus
-                        )
-                        showSuccessDialog = true
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HospitalOutlinedButton(
+                    text = "Cancel",
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f)
+                )
+                PurpleGradientButton(
+                    text = if (isActionLoading) "Saving..." else "Save Unit",
+                    enabled = !isActionLoading,
+                    onClick = {
+                        var valid = true
+                        if (registrationNumber.isBlank()) {
+                            regError = "Registration number is required"
+                            valid = false
+                        }
+                        if (driverName.isBlank()) {
+                            nameError = "Driver name is required"
+                            valid = false
+                        }
+                        val digitsOnly = driverPhone.filter { it.isDigit() }
+                        if (digitsOnly.length < 10) {
+                            phoneError = "Enter a valid 10-digit phone number"
+                            valid = false
+                        }
+                        if (valid) {
+                            apiError = null
+                            onSaveAmbulance(
+                                registrationNumber,
+                                vehicleType,
+                                driverName,
+                                driverPhone,
+                                initialStatus
+                            ) { result ->
+                                result.onSuccess {
+                                    showSuccessDialog = true
+                                }.onFailure { err ->
+                                    apiError = err.message ?: "Failed to update fleet"
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 
@@ -267,22 +312,15 @@ fun AddAmbulanceScreen(
             containerColor = White,
             icon = {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
-                    tint = SuccessGreen,
-                    modifier = Modifier.padding(top = 4.dp)
+                    tint = SuccessGreen
                 )
             },
-            title = {
-                Text(
-                    text = "Ambulance Added",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
+            title = { Text("Ambulance Saved", fontWeight = FontWeight.Bold, color = DeepNavy) },
             text = {
                 Text(
-                    text = "${registrationNumber.trim().uppercase()} has been added to the hospital fleet as ${initialStatus.label}.",
+                    text = "${registrationNumber.trim().uppercase()} added to hospital fleet (${initialStatus.label}).",
                     fontSize = 14.sp,
                     color = TextSecondary
                 )
@@ -292,7 +330,7 @@ fun AddAmbulanceScreen(
                     showSuccessDialog = false
                     onBack()
                 }) {
-                    Text("Done", color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                    Text("Done", color = MedicalBlue, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -300,10 +338,10 @@ fun AddAmbulanceScreen(
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = PrimaryPurple,
+private fun fleetFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MedicalBlue,
     unfocusedBorderColor = CardBorder,
-    focusedLabelColor = PrimaryPurple,
+    focusedLabelColor = MedicalBlue,
     focusedContainerColor = White,
     unfocusedContainerColor = White
 )

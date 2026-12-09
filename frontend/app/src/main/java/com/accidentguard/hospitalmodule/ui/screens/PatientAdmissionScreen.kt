@@ -1,8 +1,6 @@
 ﻿package com.accidentguard.hospitalmodule.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,14 +11,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,25 +42,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.accidentguard.hospitalmodule.models.AdmissionStatus
-import com.accidentguard.hospitalmodule.models.AdmissionType
+import com.accidentguard.hospitalmodule.models.AdmissionPriority
 import com.accidentguard.hospitalmodule.models.EmergencyAlert
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
 import com.accidentguard.hospitalmodule.theme.CardBorder
-import com.accidentguard.hospitalmodule.theme.DangerRed
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
 import com.accidentguard.hospitalmodule.theme.SuccessGreen
-import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
 import com.accidentguard.hospitalmodule.theme.White
 import com.accidentguard.hospitalmodule.ui.components.HospitalCard
 import com.accidentguard.hospitalmodule.ui.components.HospitalGradientTopBar
+import com.accidentguard.hospitalmodule.ui.components.HospitalOutlinedButton
 import com.accidentguard.hospitalmodule.ui.components.PurpleGradientButton
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,58 +70,75 @@ import java.util.Locale
 @Composable
 fun PatientAdmissionScreen(
     initialEmergencyId: String?,
-    initialVictimName: String? = null,
     emergencies: List<EmergencyAlert>,
+    isActionLoading: Boolean,
     onBack: () -> Unit,
     onSaveAdmission: (
         emergencyId: String,
         patientName: String,
-        age: Int,
-        gender: String,
-        injuryInfo: String,
+        contactPhone: String,
+        contactEmail: String,
+        vehicleInfo: String,
+        injuryDescription: String,
+        medicalCondition: String,
+        admissionPriority: AdmissionPriority,
         admissionDateTime: String,
-        admissionType: AdmissionType,
-        admissionStatus: AdmissionStatus,
-        notes: String
+        notes: String,
+        onDone: (Result<String>) -> Unit
     ) -> Unit,
     onNavigateToAdmissions: () -> Unit
 ) {
     val emergencyIds = remember(emergencies) {
-        emergencies.map { it.id }.ifEmpty { listOf("ACC-2025-0342") }
+        emergencies.map { it.id }
     }
     val defaultDateTime = remember {
         SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
     }
 
-    var selectedEmergencyId by remember(initialEmergencyId) {
+    var selectedEmergencyId by remember(initialEmergencyId, emergencyIds) {
         mutableStateOf(
-            if (!initialEmergencyId.isNullOrBlank()) initialEmergencyId else emergencyIds.first()
+            when {
+                !initialEmergencyId.isNullOrBlank() -> initialEmergencyId
+                emergencyIds.isNotEmpty() -> emergencyIds.first()
+                else -> ""
+            }
         )
     }
-    var patientName by remember(initialVictimName) { mutableStateOf(initialVictimName ?: "") }
-    var ageText by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf("Male") }
-    var injuryInfo by remember { mutableStateOf("") }
+
+    val matchedEmergency = emergencies.find { it.id == selectedEmergencyId }
+
+    var patientName by remember(matchedEmergency?.victimName) {
+        mutableStateOf(matchedEmergency?.victimName?.takeIf { it != "Unknown Driver" } ?: "")
+    }
+    var contactPhone by remember(matchedEmergency?.victimPhone) {
+        mutableStateOf(matchedEmergency?.victimPhone?.takeIf { it != "N/A" } ?: "")
+    }
+    var contactEmail by remember(matchedEmergency?.victimEmail) {
+        mutableStateOf(matchedEmergency?.victimEmail?.takeIf { it != "N/A" } ?: "")
+    }
+    var injuryDescription by remember { mutableStateOf("") }
+    var medicalCondition by remember(matchedEmergency?.severity) {
+        mutableStateOf(matchedEmergency?.severity?.label?.let { "$it Trauma" } ?: "")
+    }
+    var admissionPriority by remember { mutableStateOf(AdmissionPriority.URGENT) }
     var admissionDateTime by remember { mutableStateOf(defaultDateTime) }
-    var admissionType by remember { mutableStateOf(AdmissionType.EMERGENCY) }
-    var admissionStatus by remember { mutableStateOf(AdmissionStatus.ADMITTED) }
     var notes by remember { mutableStateOf("") }
 
     var emergencyExpanded by remember { mutableStateOf(false) }
-    var genderExpanded by remember { mutableStateOf(false) }
-    var typeExpanded by remember { mutableStateOf(false) }
-    var statusExpanded by remember { mutableStateOf(false) }
+    var priorityExpanded by remember { mutableStateOf(false) }
 
+    var emergencyError by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf<String?>(null) }
-    var ageError by remember { mutableStateOf<String?>(null) }
     var injuryError by remember { mutableStateOf<String?>(null) }
+    var apiError by remember { mutableStateOf<String?>(null) }
     var showSuccessDialog by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         topBar = {
             HospitalGradientTopBar(
                 title = "Patient Admission",
+                subtitle = "Clinical Intake & Registration",
                 onNavigationClick = onBack
             )
         }
@@ -131,318 +151,258 @@ fun PatientAdmissionScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Emergency ID selector / display
-            ExposedDropdownMenuBox(
-                expanded = emergencyExpanded,
-                onExpandedChange = { emergencyExpanded = !emergencyExpanded }
-            ) {
+            // Section 1: Patient Information
+            SectionCard(title = "1. Patient Information", icon = Icons.Rounded.Person) {
                 OutlinedTextField(
-                    value = selectedEmergencyId,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Emergency ID") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = emergencyExpanded) },
+                    value = patientName,
+                    onValueChange = {
+                        patientName = it
+                        nameError = null
+                    },
+                    label = { Text("Patient Name *") },
+                    placeholder = { Text("Full patient name") },
+                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = MedicalBlue) },
+                    singleLine = true,
+                    isError = nameError != null,
+                    supportingText = nameError?.let { err -> { Text(err, color = EmergencyRed) } },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     shape = RoundedCornerShape(12.dp),
                     colors = admissionFieldColors(),
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth()
                 )
-                ExposedDropdownMenu(
+
+                OutlinedTextField(
+                    value = contactPhone,
+                    onValueChange = { contactPhone = it },
+                    label = { Text("Contact Phone") },
+                    placeholder = { Text("Phone number from emergency record") },
+                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null, tint = MedicalBlue) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = contactEmail,
+                    onValueChange = { contactEmail = it },
+                    label = { Text("Contact Email") },
+                    placeholder = { Text("Email from emergency record") },
+                    leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null, tint = MedicalBlue) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 2: Emergency Information
+            SectionCard(title = "2. Emergency Information", icon = Icons.Rounded.Assignment) {
+                ExposedDropdownMenuBox(
                     expanded = emergencyExpanded,
-                    onDismissRequest = { emergencyExpanded = false }
-                ) {
-                    emergencyIds.forEach { id ->
-                        DropdownMenuItem(
-                            text = { Text(id) },
-                            onClick = {
-                                selectedEmergencyId = id
-                                emergencyExpanded = false
-                            }
-                        )
+                    onExpandedChange = {
+                        if (emergencyIds.isNotEmpty()) emergencyExpanded = !emergencyExpanded
                     }
+                ) {
+                    OutlinedTextField(
+                        value = selectedEmergencyId.ifBlank { "No active emergencies" },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Emergency ID *") },
+                        isError = emergencyError != null,
+                        supportingText = emergencyError?.let { err -> { Text(err, color = EmergencyRed) } },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = emergencyExpanded) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = admissionFieldColors(),
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = emergencyExpanded,
+                        onDismissRequest = { emergencyExpanded = false }
+                    ) {
+                        emergencyIds.forEach { id ->
+                            DropdownMenuItem(
+                                text = { Text(id) },
+                                onClick = {
+                                    selectedEmergencyId = id
+                                    emergencyError = null
+                                    emergencyExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (matchedEmergency != null) {
+                    Text(
+                        text = "Accident Details: ${matchedEmergency.location} • Impact ${matchedEmergency.impactG}G • Vehicle: ${matchedEmergency.vehicleName ?: "N/A"} (${matchedEmergency.vehicleNumber ?: "N/A"})",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
                 }
             }
 
-            // Victim Details Live Preview Card
-            HospitalCard(
+            // Section 3: Medical Details
+            SectionCard(title = "3. Medical Details", icon = Icons.Rounded.MedicalServices) {
+                OutlinedTextField(
+                    value = injuryDescription,
+                    onValueChange = {
+                        injuryDescription = it
+                        injuryError = null
+                    },
+                    label = { Text("Injury Description *") },
+                    placeholder = { Text("Describe injuries observed at intake") },
+                    isError = injuryError != null,
+                    supportingText = injuryError?.let { err -> { Text(err, color = EmergencyRed) } },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = medicalCondition,
+                    onValueChange = { medicalCondition = it },
+                    label = { Text("Medical Condition") },
+                    placeholder = { Text("e.g. Stable, Trauma observation") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 4: Admission Details
+            SectionCard(title = "4. Admission Details", icon = Icons.Rounded.LocalHospital) {
+                ExposedDropdownMenuBox(
+                    expanded = priorityExpanded,
+                    onExpandedChange = { priorityExpanded = !priorityExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = admissionPriority.label,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Admission Priority *") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = priorityExpanded) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = admissionFieldColors(),
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = priorityExpanded,
+                        onDismissRequest = { priorityExpanded = false }
+                    ) {
+                        AdmissionPriority.entries.forEach { priority ->
+                            DropdownMenuItem(
+                                text = { Text(priority.label) },
+                                onClick = {
+                                    admissionPriority = priority
+                                    priorityExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = admissionDateTime,
+                    onValueChange = { admissionDateTime = it },
+                    label = { Text("Admission Date & Time") },
+                    leadingIcon = { Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = MedicalBlue) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 5: Hospital Notes
+            SectionCard(title = "5. Hospital Notes", icon = Icons.Rounded.Description) {
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Clinical & Ward Notes") },
+                    placeholder = { Text("Enter ward assignment, diagnostics, or physician notes...") },
+                    minLines = 3,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = admissionFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (apiError != null) {
+                Text(
+                    text = apiError ?: "",
+                    color = EmergencyRed,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = LightPurple.copy(alpha = 0.55f)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Victim Details",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .background(PrimaryPurple.copy(alpha = 0.16f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = PrimaryPurple,
-                                modifier = Modifier.size(26.dp)
-                            )
+                HospitalOutlinedButton(
+                    text = "Cancel",
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f)
+                )
+                PurpleGradientButton(
+                    text = if (isActionLoading) "Saving..." else "Save Patient",
+                    enabled = !isActionLoading,
+                    onClick = {
+                        var valid = true
+                        if (selectedEmergencyId.isBlank()) {
+                            emergencyError = "Select a valid emergency ID"
+                            valid = false
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = patientName.ifBlank { "New Patient" },
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "Age: ${ageText.ifBlank { "--" }}  |  Gender: $gender",
-                                fontSize = 13.sp,
-                                color = TextSecondary
-                            )
-                            Text(
-                                text = "Injury: ${injuryInfo.ifBlank { "Pending assessment" }}",
-                                fontSize = 13.sp,
-                                color = PrimaryPurple,
-                                fontWeight = FontWeight.Medium
-                            )
+                        if (patientName.isBlank()) {
+                            nameError = "Patient name is required"
+                            valid = false
                         }
-                    }
-                }
-            }
-
-            // Patient & Admission Information Form
-            HospitalCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Admission Information",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-
-                    OutlinedTextField(
-                        value = patientName,
-                        onValueChange = {
-                            patientName = it
-                            nameError = null
-                        },
-                        label = { Text("Patient Name *") },
-                        placeholder = { Text("e.g. Rajesh Kumar") },
-                        singleLine = true,
-                        isError = nameError != null,
-                        supportingText = nameError?.let { err -> { Text(err, color = DangerRed) } },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = admissionFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = ageText,
-                            onValueChange = { input ->
-                                if (input.all { it.isDigit() } && input.length <= 3) {
-                                    ageText = input
-                                    ageError = null
-                                }
-                            },
-                            label = { Text("Age *") },
-                            placeholder = { Text("28") },
-                            singleLine = true,
-                            isError = ageError != null,
-                            supportingText = ageError?.let { err -> { Text(err, color = DangerRed) } },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = admissionFieldColors(),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        ExposedDropdownMenuBox(
-                            expanded = genderExpanded,
-                            onExpandedChange = { genderExpanded = !genderExpanded },
-                            modifier = Modifier.weight(1.2f)
-                        ) {
-                            OutlinedTextField(
-                                value = gender,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Gender *") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = genderExpanded) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = admissionFieldColors(),
-                                modifier = Modifier
-                                    .menuAnchor()
-                                    .fillMaxWidth()
-                            )
-                            ExposedDropdownMenu(
-                                expanded = genderExpanded,
-                                onDismissRequest = { genderExpanded = false }
-                            ) {
-                                listOf("Male", "Female", "Other").forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(option) },
-                                        onClick = {
-                                            gender = option
-                                            genderExpanded = false
-                                        }
-                                    )
+                        if (injuryDescription.isBlank()) {
+                            injuryError = "Injury description is required"
+                            valid = false
+                        }
+                        if (valid) {
+                            apiError = null
+                            val veh = matchedEmergency?.let {
+                                "${it.vehicleName ?: "Vehicle"} (${it.vehicleNumber ?: "N/A"})"
+                            } ?: "N/A"
+                            onSaveAdmission(
+                                selectedEmergencyId,
+                                patientName,
+                                contactPhone,
+                                contactEmail,
+                                veh,
+                                injuryDescription,
+                                medicalCondition,
+                                admissionPriority,
+                                admissionDateTime,
+                                notes
+                            ) { result ->
+                                result.onSuccess {
+                                    showSuccessDialog = true
+                                }.onFailure { err ->
+                                    apiError = err.message ?: "Admission API request failed"
                                 }
                             }
                         }
-                    }
-
-                    OutlinedTextField(
-                        value = injuryInfo,
-                        onValueChange = {
-                            injuryInfo = it
-                            injuryError = null
-                        },
-                        label = { Text("Injury Information *") },
-                        placeholder = { Text("e.g. Head injury, right leg fracture") },
-                        isError = injuryError != null,
-                        supportingText = injuryError?.let { err -> { Text(err, color = DangerRed) } },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = admissionFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = admissionDateTime,
-                        onValueChange = { admissionDateTime = it },
-                        label = { Text("Admission Date and Time *") },
-                        leadingIcon = {
-                            Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = PrimaryPurple)
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = admissionFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    ExposedDropdownMenuBox(
-                        expanded = typeExpanded,
-                        onExpandedChange = { typeExpanded = !typeExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = admissionType.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Admission Type *") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = admissionFieldColors(),
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = typeExpanded,
-                            onDismissRequest = { typeExpanded = false }
-                        ) {
-                            AdmissionType.entries.forEach { type ->
-                                DropdownMenuItem(
-                                    text = { Text(type.label) },
-                                    onClick = {
-                                        admissionType = type
-                                        typeExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    ExposedDropdownMenuBox(
-                        expanded = statusExpanded,
-                        onExpandedChange = { statusExpanded = !statusExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = admissionStatus.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Admission Status *") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = admissionFieldColors(),
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = statusExpanded,
-                            onDismissRequest = { statusExpanded = false }
-                        ) {
-                            AdmissionStatus.entries.forEach { status ->
-                                DropdownMenuItem(
-                                    text = { Text(status.label) },
-                                    onClick = {
-                                        admissionStatus = status
-                                        statusExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Notes (optional)") },
-                        placeholder = { Text("Under observation, CT scan advised.") },
-                        minLines = 2,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = admissionFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            PurpleGradientButton(
-                text = "Save Admission",
-                onClick = {
-                    var valid = true
-                    if (patientName.isBlank()) {
-                        nameError = "Patient name is required"
-                        valid = false
-                    }
-                    val parsedAge = ageText.toIntOrNull()
-                    if (parsedAge == null || parsedAge !in 1..120) {
-                        ageError = "Enter valid age"
-                        valid = false
-                    }
-                    if (injuryInfo.isBlank()) {
-                        injuryError = "Injury info is required"
-                        valid = false
-                    }
-                    if (valid && parsedAge != null) {
-                        onSaveAdmission(
-                            selectedEmergencyId,
-                            patientName,
-                            parsedAge,
-                            gender,
-                            injuryInfo,
-                            admissionDateTime,
-                            admissionType,
-                            admissionStatus,
-                            notes
-                        )
-                        showSuccessDialog = true
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 
@@ -455,21 +415,15 @@ fun PatientAdmissionScreen(
             containerColor = White,
             icon = {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
                     tint = SuccessGreen
                 )
             },
-            title = {
-                Text(
-                    text = "Patient Admitted",
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
+            title = { Text("Patient Admitted", fontWeight = FontWeight.Bold, color = DeepNavy) },
             text = {
                 Text(
-                    text = "${patientName.trim()} has been saved under $selectedEmergencyId (${admissionStatus.label}).",
+                    text = "${patientName.trim()} has been admitted for $selectedEmergencyId (${admissionPriority.label}).",
                     fontSize = 14.sp,
                     color = TextSecondary
                 )
@@ -479,7 +433,7 @@ fun PatientAdmissionScreen(
                     showSuccessDialog = false
                     onNavigateToAdmissions()
                 }) {
-                    Text("View Admissions", color = PrimaryPurple, fontWeight = FontWeight.Bold)
+                    Text("View Admissions", color = MedicalBlue, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -487,10 +441,41 @@ fun PatientAdmissionScreen(
 }
 
 @Composable
+private fun SectionCard(
+    title: String,
+    icon: ImageVector,
+    content: @Composable () -> Unit
+) {
+    HospitalCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MedicalBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DeepNavy
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
 private fun admissionFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = PrimaryPurple,
+    focusedBorderColor = MedicalBlue,
     unfocusedBorderColor = CardBorder,
-    focusedLabelColor = PrimaryPurple,
+    focusedLabelColor = MedicalBlue,
     focusedContainerColor = White,
     unfocusedContainerColor = White
 )

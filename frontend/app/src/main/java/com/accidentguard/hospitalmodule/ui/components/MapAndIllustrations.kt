@@ -94,7 +94,7 @@ fun HospitalOsmMapView(
             val routeLine = Polyline().apply {
                 addPoint(hospitalPoint)
                 addPoint(accidentPoint)
-                outlinePaint.color = AndroidColor.parseColor("#6726C8")
+                outlinePaint.color = AndroidColor.parseColor("#1976D2")
                 outlinePaint.strokeWidth = 11f
             }
             mapView.overlays.add(routeLine)
@@ -106,7 +106,7 @@ fun HospitalOsmMapView(
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 val bg = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(AndroidColor.parseColor("#6726C8"))
+                    setColor(AndroidColor.parseColor("#10243A"))
                     setStroke(4, AndroidColor.WHITE)
                     setSize(52, 52)
                 }

@@ -30,11 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.hospitalmodule.models.EmergencyAlert
-import com.accidentguard.hospitalmodule.theme.BackgroundColor
 import com.accidentguard.hospitalmodule.theme.CardBorder
-import com.accidentguard.hospitalmodule.theme.DangerRed
-import com.accidentguard.hospitalmodule.theme.LightPurple
-import com.accidentguard.hospitalmodule.theme.PrimaryPurple
+import com.accidentguard.hospitalmodule.theme.DeepNavy
+import com.accidentguard.hospitalmodule.theme.EmergencyRed
+import com.accidentguard.hospitalmodule.theme.HealthcareBackground
+import com.accidentguard.hospitalmodule.theme.MedicalBlue
+import com.accidentguard.hospitalmodule.theme.MedicalBlueLight
 import com.accidentguard.hospitalmodule.theme.TextMuted
 import com.accidentguard.hospitalmodule.theme.TextPrimary
 import com.accidentguard.hospitalmodule.theme.TextSecondary
@@ -61,13 +62,14 @@ fun RejectEmergencyScreen(
     var remarks by remember { mutableStateOf("") }
     var remarksError by remember { mutableStateOf<String?>(null) }
 
-    val emergencyId = emergency?.id ?: "ACC-2025-0342"
+    val emergencyId = emergency?.id ?: ""
 
     Scaffold(
-        containerColor = BackgroundColor,
+        containerColor = HealthcareBackground,
         topBar = {
             HospitalGradientTopBar(
                 title = "Reject Emergency",
+                subtitle = emergencyId,
                 onNavigationClick = onBack
             )
         }
@@ -80,7 +82,6 @@ fun RejectEmergencyScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Emergency Header Summary
             HospitalCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -91,10 +92,10 @@ fun RejectEmergencyScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = emergencyId,
+                            text = emergencyId.ifBlank { "Emergency Case" },
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = DeepNavy
                         )
                         if (emergency != null) {
                             Spacer(modifier = Modifier.height(3.dp))
@@ -111,7 +112,6 @@ fun RejectEmergencyScreen(
                 }
             }
 
-            // Reason Selector Card
             HospitalCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row {
@@ -119,13 +119,13 @@ fun RejectEmergencyScreen(
                             text = "Select reason for rejection",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = DeepNavy
                         )
                         Text(
                             text = " *",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = DangerRed
+                            color = EmergencyRed
                         )
                     }
 
@@ -137,8 +137,8 @@ fun RejectEmergencyScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            containerColor = if (isSelected) LightPurple.copy(alpha = 0.55f) else White,
-                            borderColor = if (isSelected) PrimaryPurple else CardBorder,
+                            containerColor = if (isSelected) MedicalBlueLight.copy(alpha = 0.55f) else White,
+                            borderColor = if (isSelected) MedicalBlue else CardBorder,
                             onClick = {
                                 selectedReason = reason
                                 remarksError = null
@@ -161,7 +161,7 @@ fun RejectEmergencyScreen(
                                         remarksError = null
                                     },
                                     colors = RadioButtonDefaults.colors(
-                                        selectedColor = PrimaryPurple,
+                                        selectedColor = MedicalBlue,
                                         unselectedColor = TextSecondary
                                     )
                                 )
@@ -195,7 +195,7 @@ fun RejectEmergencyScreen(
                                 }
                             )
                         },
-                        placeholder = { Text("Enter additional clinical or operational remarks...") },
+                        placeholder = { Text("Enter clinical or operational remarks...") },
                         isError = remarksError != null,
                         supportingText = {
                             Row(
@@ -204,7 +204,7 @@ fun RejectEmergencyScreen(
                             ) {
                                 Text(
                                     text = remarksError ?: "",
-                                    color = DangerRed,
+                                    color = EmergencyRed,
                                     fontSize = 12.sp
                                 )
                                 Text(
@@ -218,23 +218,21 @@ fun RejectEmergencyScreen(
                         maxLines = 5,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryPurple,
+                            focusedBorderColor = MedicalBlue,
                             unfocusedBorderColor = CardBorder,
-                            focusedLabelColor = PrimaryPurple
+                            focusedLabelColor = MedicalBlue
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f, fill = false))
-
             PurpleGradientButton(
                 text = "Confirm Reject",
                 onClick = {
                     if (selectedReason == "Other (specify)" && remarks.isBlank()) {
                         remarksError = "Please specify a reason in remarks"
-                    } else {
+                    } else if (emergencyId.isNotBlank()) {
                         onConfirmReject(emergencyId, selectedReason, remarks)
                     }
                 },

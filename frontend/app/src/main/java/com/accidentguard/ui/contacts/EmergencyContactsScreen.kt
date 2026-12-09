@@ -2,15 +2,16 @@ package com.accidentguard.ui.contacts
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,30 +20,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.accidentguard.data.model.EmergencyContact
-import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.*
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.ContactViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmergencyContactsScreen(
     navController: NavController,
     viewModel: ContactViewModel
 ) {
+    val colors = LocalUserColors.current
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    // Dialog state
     var showAddDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var newPhone by remember { mutableStateOf("") }
     var newRel by remember { mutableStateOf("Family") }
     var newIsPrimary by remember { mutableStateOf(false) }
+    var addValidationError by remember { mutableStateOf<String?>(null) }
 
     var showEditDialog by remember { mutableStateOf(false) }
     var editContact by remember { mutableStateOf<EmergencyContact?>(null) }
@@ -50,8 +53,12 @@ fun EmergencyContactsScreen(
     var editPhone by remember { mutableStateOf("") }
     var editRel by remember { mutableStateOf("") }
     var editIsPrimary by remember { mutableStateOf(false) }
+    var editValidationError by remember { mutableStateOf<String?>(null) }
 
-    val displayContacts = state.contacts
+    var contactToDelete by remember { mutableStateOf<EmergencyContact?>(null) }
+
+    val primaryContacts = remember(state.contacts) { state.contacts.filter { it.isPrimary } }
+    val secondaryContacts = remember(state.contacts) { state.contacts.filter { !it.isPrimary } }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.errorMessage) {
@@ -67,69 +74,72 @@ fun EmergencyContactsScreen(
         }
     }
 
+    fun isValidPhone(phone: String): Boolean {
+        val digits = phone.filter { it.isDigit() }
+        return digits.length in 7..15
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Emergency Contacts",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Dashboard.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "Emergency Contacts",
+                subtitle = "${state.contacts.size} trusted contacts",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Dashboard.route)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Contact", tint = Color.White)
+                    IconButton(
+                        onClick = {
+                            addValidationError = null
+                            showAddDialog = true
                         }
+                    ) {
+                        Icon(Icons.Rounded.PersonAdd, contentDescription = "Add Contact", tint = Color.White)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                }
             )
         },
-        bottomBar = { BottomNavigationBar(navController = navController) },
+        bottomBar = { UserBottomNavigation(navController = navController) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = CanvasBackground
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    addValidationError = null
+                    showAddDialog = true
+                },
+                containerColor = UserElectricBlue,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add Emergency Contact")
+            }
+        },
+        containerColor = colors.background
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 76.dp)
         ) {
-            // Pending Invitations
             if (state.receivedInvitations.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Pending Invitations",
+                        text = "Pending Invitations (${state.receivedInvitations.size})",
+                        color = colors.textPrimary,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                items(state.receivedInvitations) { invitation ->
+                items(state.receivedInvitations, key = { "inv-${it.id}" }) { invitation ->
                     Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                        border = BorderStroke(1.dp, UserElectricBlue.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -138,34 +148,34 @@ fun EmergencyContactsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = invitation.name,
+                                    color = colors.textPrimary,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimary
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = invitation.phoneNumber,
-                                    fontSize = 13.sp,
-                                    color = TextSecondary
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { viewModel.acceptInvitation(invitation.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ActiveGreen),
-                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = UserSafeGreen),
+                                    shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Accept", fontSize = 12.sp)
+                                    Text("Accept", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.rejectInvitation(invitation.id) },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Decline", fontSize = 12.sp, color = EmergencyRed)
+                                    Text("Decline", color = UserDangerRed, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -173,121 +183,153 @@ fun EmergencyContactsScreen(
                 }
             }
 
-            // Contacts List
-            if (displayContacts.isEmpty() && state.receivedInvitations.isEmpty()) {
+            if (state.contacts.isEmpty() && state.receivedInvitations.isEmpty()) {
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 64.dp, horizontal = 24.dp),
+                            .padding(vertical = 56.dp, horizontal = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(76.dp)
                                 .clip(CircleShape)
-                                .background(BrandPurpleLight),
+                                .background(colors.iconSoftBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.People,
+                                imageVector = Icons.Rounded.ContactPhone,
                                 contentDescription = null,
-                                tint = BrandPurplePrimary,
+                                tint = UserElectricBlue,
                                 modifier = Modifier.size(36.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "No Emergency Contacts",
+                            color = colors.textPrimary,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Add trusted contacts to notify during an emergency.",
-                            fontSize = 14.sp,
-                            color = TextSecondary
+                            text = "Add family members or friends who should receive instant alerts and GPS location if a crash occurs.",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(20.dp))
                         Button(
-                            onClick = { showAddDialog = true },
+                            onClick = {
+                                addValidationError = null
+                                showAddDialog = true
+                            },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandPurplePrimary)
+                            colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = Color.White)
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Contact", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Add Emergency Contact", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
-            items(displayContacts) { contact ->
-                ContactCardNew(
-                    contact = contact,
-                    onCall = {
-                        val dialIntent = Intent(Intent.ACTION_DIAL).apply {
-                            data = Uri.parse("tel:${contact.phoneNumber}")
-                        }
-                        context.startActivity(dialIntent)
-                    },
-                    onEdit = {
-                        editContact = contact
-                        editName = contact.name
-                        editPhone = contact.phoneNumber
-                        editRel = contact.relationshipType
-                        editIsPrimary = contact.isPrimary
-                        showEditDialog = true
-                    },
-                    onDelete = { viewModel.deleteContact(contact.id) }
-                )
+
+            if (primaryContacts.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Primary Emergency Contact",
+                        color = UserTeal,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(primaryContacts, key = { "pri-${it.id}" }) { contact ->
+                    EmergencyContactCard(
+                        contact = contact,
+                        onCall = {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phoneNumber}")))
+                        },
+                        onEdit = {
+                            editContact = contact
+                            editName = contact.name
+                            editPhone = contact.phoneNumber
+                            editRel = contact.relationshipType
+                            editIsPrimary = contact.isPrimary
+                            editValidationError = null
+                            showEditDialog = true
+                        },
+                        onDelete = { contactToDelete = contact }
+                    )
+                }
             }
 
-            // Decorative Checklist / Clipboard Card at the bottom matching reference mockup
+            if (secondaryContacts.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "All Trusted Contacts",
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(secondaryContacts, key = { "sec-${it.id}" }) { contact ->
+                    EmergencyContactCard(
+                        contact = contact,
+                        onCall = {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phoneNumber}")))
+                        },
+                        onEdit = {
+                            editContact = contact
+                            editName = contact.name
+                            editPhone = contact.phoneNumber
+                            editRel = contact.relationshipType
+                            editIsPrimary = contact.isPrimary
+                            editValidationError = null
+                            showEditDialog = true
+                        },
+                        onDelete = { contactToDelete = contact }
+                    )
+                }
+            }
+
             item {
-                Spacer(modifier = Modifier.height(16.dp))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = BrandPurpleLight.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.cardElevated),
+                    border = BorderStroke(1.dp, colors.cardBorder)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = BrandPurplePrimary,
-                            modifier = Modifier.size(52.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.tealSoftBg),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Assignment,
-                                    contentDescription = "Checklist",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = UserTeal
+                            )
                         }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Instant Emergency Broadcast",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                text = "Automatic Emergency Broadcast",
+                                color = colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "All listed contacts receive real-time SMS alerts with your live coordinates upon crash impact.",
+                                text = "Verified contacts receive crash notifications and live GPS location when SOS is confirmed.",
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
-                                color = TextSecondary,
                                 lineHeight = 16.sp
                             )
                         }
@@ -295,204 +337,172 @@ fun EmergencyContactsScreen(
                 }
             }
         }
+    }
 
-        // Add Dialog
-        if (showAddDialog) {
-            AlertDialog(
-                onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Emergency Contact", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = newName,
-                            onValueChange = { newName = it },
-                            label = { Text("Full Name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = newPhone,
-                            onValueChange = { newPhone = it },
-                            label = { Text("Phone Number") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = newRel,
-                            onValueChange = { newRel = it },
-                            label = { Text("Relationship (Father, Sister, Friend)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+    // Add Dialog
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = colors.cardSurface,
+            title = { Text("Add Emergency Contact", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it; addValidationError = null },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPhone,
+                        onValueChange = { newPhone = it; addValidationError = null },
+                        label = { Text("Phone Number") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newRel,
+                        onValueChange = { newRel = it },
+                        label = { Text("Relationship (Father, Spouse, Friend)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Primary Emergency Contact", color = colors.textPrimary, fontSize = 13.sp)
+                        Switch(checked = newIsPrimary, onCheckedChange = { newIsPrimary = it })
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (newName.isNotBlank() && newPhone.isNotBlank()) {
-                                viewModel.addContact(newName, newPhone, newRel, newIsPrimary)
+                    addValidationError?.let {
+                        Text(it, color = UserDangerRed, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            newName.trim().length < 2 -> addValidationError = "Enter a valid contact name."
+                            !isValidPhone(newPhone) -> addValidationError = "Enter a valid phone number (7–15 digits)."
+                            else -> {
+                                viewModel.addContact(newName.trim(), newPhone.trim(), newRel.trim().ifBlank { "Family" }, newIsPrimary)
                                 showAddDialog = false
                                 newName = ""
                                 newPhone = ""
+                                newRel = "Family"
+                                newIsPrimary = false
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPurplePrimary)
-                    ) { Text("Add") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
-                }
-            )
-        }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
+                ) { Text("Add Contact", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = colors.textSecondary) }
+            }
+        )
+    }
 
-        // Edit Dialog
-        if (showEditDialog && editContact != null) {
-            AlertDialog(
-                onDismissRequest = { showEditDialog = false },
-                title = { Text("Edit Contact", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = editName,
-                            onValueChange = { editName = it },
-                            label = { Text("Full Name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = editPhone,
-                            onValueChange = { editPhone = it },
-                            label = { Text("Phone Number") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = editRel,
-                            onValueChange = { editRel = it },
-                            label = { Text("Relationship") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+    // Edit Dialog
+    if (showEditDialog && editContact != null) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            containerColor = colors.cardSurface,
+            title = { Text("Edit Contact", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it; editValidationError = null },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editPhone,
+                        onValueChange = { editPhone = it; editValidationError = null },
+                        label = { Text("Phone Number") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editRel,
+                        onValueChange = { editRel = it },
+                        label = { Text("Relationship") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Primary Emergency Contact", color = colors.textPrimary, fontSize = 13.sp)
+                        Switch(checked = editIsPrimary, onCheckedChange = { editIsPrimary = it })
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (editName.isNotBlank() && editPhone.isNotBlank()) {
-                                viewModel.updateContact(editContact!!.id, editName, editPhone, editRel, editIsPrimary)
+                    editValidationError?.let {
+                        Text(it, color = UserDangerRed, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            editName.trim().length < 2 -> editValidationError = "Enter a valid contact name."
+                            !isValidPhone(editPhone) -> editValidationError = "Enter a valid phone number."
+                            else -> {
+                                viewModel.updateContact(
+                                    editContact!!.id,
+                                    editName.trim(),
+                                    editPhone.trim(),
+                                    editRel.trim().ifBlank { "Family" },
+                                    editIsPrimary
+                                )
                                 showEditDialog = false
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPurplePrimary)
-                    ) { Text("Save") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showEditDialog = false }) { Text("Cancel") }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
+                ) { Text("Save", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text("Cancel", color = colors.textSecondary) }
+            }
+        )
+    }
+
+    // Delete Confirmation Dialog
+    contactToDelete?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { contactToDelete = null },
+            containerColor = colors.cardSurface,
+            title = { Text("Remove Contact?", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Remove ${contact.name} (${contact.phoneNumber}) from your emergency broadcast list?",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteContact(contact.id)
+                        contactToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UserDangerRed)
+                ) { Text("Remove", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { contactToDelete = null }) {
+                    Text("Cancel", color = colors.textSecondary)
                 }
-            )
-        }
-    }
-}
-
-@Composable
-fun ContactCardNew(
-    contact: EmergencyContact,
-    onCall: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val initials = remember(contact.name) {
-        val parts = contact.name.trim().split(" ")
-        if (parts.size >= 2) {
-            "${parts[0].take(1)}${parts[1].take(1)}".uppercase()
-        } else {
-            contact.name.take(2).uppercase()
-        }
-    }
-
-    val avatarBg = remember(contact.name) {
-        when {
-            contact.relationshipType.contains("Father", ignoreCase = true) -> Color(0xFFE9D5FF)
-            contact.relationshipType.contains("Sister", ignoreCase = true) -> Color(0xFFFFEDD5)
-            contact.relationshipType.contains("Friend", ignoreCase = true) -> Color(0xFFDCFCE7)
-            else -> BrandPurpleLight
-        }
-    }
-
-    val avatarTextColor = remember(contact.name) {
-        when {
-            contact.relationshipType.contains("Father", ignoreCase = true) -> BrandPurplePrimary
-            contact.relationshipType.contains("Sister", ignoreCase = true) -> Color(0xFFC2410C)
-            contact.relationshipType.contains("Friend", ignoreCase = true) -> Color(0xFF15803D)
-            else -> BrandPurplePrimary
-        }
-    }
-
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Initials Avatar Circle
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(avatarBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initials,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = avatarTextColor
-                )
             }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = contact.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Text(
-                    text = contact.relationshipType,
-                    fontSize = 12.sp,
-                    color = TextMuted
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = contact.phoneNumber,
-                    fontSize = 13.sp,
-                    color = TextSecondary
-                )
-            }
-
-            // Direct Phone Call Button
-            IconButton(
-                onClick = onCall,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(BrandPurpleLight)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Phone,
-                    contentDescription = "Call",
-                    tint = BrandPurplePrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
+        )
     }
 }

@@ -1,14 +1,16 @@
 ﻿package com.accidentguard.hospitalmodule.data
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.accidentguard.data.local.TokenManager
+import com.accidentguard.data.model.HospitalStats
 import com.accidentguard.data.repository.HospitalRepository
 import com.accidentguard.data.sync.LiveSyncHub
 import com.accidentguard.data.sync.SyncedEmergency
+import com.accidentguard.hospitalmodule.models.AdmissionPriority
 import com.accidentguard.hospitalmodule.models.AdmissionStatus
-import com.accidentguard.hospitalmodule.models.AdmissionType
 import com.accidentguard.hospitalmodule.models.Ambulance
 import com.accidentguard.hospitalmodule.models.AmbulanceStatus
 import com.accidentguard.hospitalmodule.models.DispatchRecord
@@ -16,6 +18,7 @@ import com.accidentguard.hospitalmodule.models.DispatchStep
 import com.accidentguard.hospitalmodule.models.EmergencyAlert
 import com.accidentguard.hospitalmodule.models.EmergencySeverity
 import com.accidentguard.hospitalmodule.models.EmergencyStatus
+import com.accidentguard.hospitalmodule.models.HospitalActivityEvent
 import com.accidentguard.hospitalmodule.models.HospitalNotification
 import com.accidentguard.hospitalmodule.models.HospitalProfile
 import com.accidentguard.hospitalmodule.models.NotificationType
@@ -27,29 +30,86 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 data class HospitalUiState(
-    val hospitalProfile: HospitalProfile = defaultProfile(),
-    val emergencies: List<EmergencyAlert> = defaultEmergencies(),
-    val ambulances: List<Ambulance> = defaultAmbulances(),
-    val dispatches: Map<String, DispatchRecord> = defaultDispatches(),
-    val notifications: List<HospitalNotification> = defaultNotifications(),
-    val admissions: List<PatientAdmission> = defaultAdmissions()
+    val hospitalProfile: HospitalProfile = HospitalProfile(
+        name = "Hospital Operations Center",
+        isActive = true,
+        email = "",
+        phone = "",
+        address = "",
+        city = "",
+        latitude = "0.0",
+        longitude = "0.0"
+    ),
+    val emergencies: List<EmergencyAlert> = emptyList(),
+    val ambulances: List<Ambulance> = emptyList(),
+    val dispatches: Map<String, DispatchRecord> = emptyMap(),
+    val notifications: List<HospitalNotification> = emptyList(),
+    val activities: List<HospitalActivityEvent> = emptyList(),
+    val admissions: List<PatientAdmission> = emptyList(),
+    val backendStats: HospitalStats? = null,
+    val isInitialLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val isActionLoading: Boolean = false,
+    val lastErrorMessage: String? = null,
+    val lastSyncTimeLabel: String = "Syncing..."
 ) {
+    val totalEmergencyCases: Int
+        get() = maxOf(backendStats?.totalEmergencies ?: 0, emergencies.size)
+
+    val activeEmergenciesCount: Int
+        get() = emergencies.count {
+            it.status == EmergencyStatus.PENDING ||
+                it.status == EmergencyStatus.ACCEPTED ||
+                it.status == EmergencyStatus.DISPATCHED
+        }
+
     val pendingAlertsCount: Int
         get() = emergencies.count { it.status == EmergencyStatus.PENDING }
 
     val activeDispatchesCount: Int
-        get() = dispatches.values.count { it.currentStep != DispatchStep.COMPLETED }
+        get() = maxOf(
+            backendStats?.activeDispatches ?: 0,
+            emergencies.count { it.status == EmergencyStatus.DISPATCHED }
+        )
 
     val availableAmbulancesCount: Int
-        get() = ambulances.count { it.status == AmbulanceStatus.AVAILABLE }
+        get() = if (ambulances.isNotEmpty()) {
+            ambulances.count { it.status == AmbulanceStatus.AVAILABLE }
+        } else {
+            backendStats?.availableAmbulances ?: hospitalProfile.availableAmbulances
+        }
+
+    val totalAmbulancesCount: Int
+        get() = maxOf(
+            backendStats?.totalAmbulances ?: 0,
+            ambulances.size,
+            hospitalProfile.totalAmbulances
+        )
 
     val admittedPatientsCount: Int
-        get() = admissions.count { it.admissionStatus == AdmissionStatus.ADMITTED }
+        get() = maxOf(
+            backendStats?.admittedPatients ?: 0,
+            admissions.count { it.admissionStatus == AdmissionStatus.ADMITTED }
+        )
+
+    val pendingAdmissionsCount: Int
+        get() = emergencies.count {
+            it.status == EmergencyStatus.PENDING ||
+                it.status == EmergencyStatus.ACCEPTED ||
+                it.status == EmergencyStatus.DISPATCHED
+        }
+
+    val criticalCasesCount: Int
+        get() = emergencies.count {
+            it.severity == EmergencySeverity.CRITICAL || it.severity == EmergencySeverity.HIGH
+        }
 
     val unreadNotificationsCount: Int
         get() = notifications.count { !it.isRead }
@@ -57,22 +117,50 @@ data class HospitalUiState(
 
 class HospitalViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val appContext = application.applicationContext
     private val tokenManager = TokenManager(application)
     private val repo = HospitalRepository()
-    private val seenLiveEmergencyIds = mutableSetOf<String>()
+    private val fleetPrefs = appContext.getSharedPreferences("hospital_fleet_store", Context.MODE_PRIVATE)
+    private val seenAlertIds = mutableSetOf<String>()
 
     private val _uiState = MutableStateFlow(HospitalUiState())
     val uiState: StateFlow<HospitalUiState> = _uiState.asStateFlow()
 
     init {
+        hydrateInitialProfileAndFleet()
         observeLiveSyncHub()
         startBackendAutoSync()
+    }
+
+    private fun hydrateInitialProfileAndFleet() {
+        val totalFromToken = tokenManager.getHospitalTotalAmbulances().coerceAtLeast(1)
+        val availFromToken = tokenManager.getHospitalAvailableAmbulances().coerceIn(0, totalFromToken)
+
+        val initialProfile = HospitalProfile(
+            name = tokenManager.getUserName().ifBlank { "Hospital Operations Center" },
+            isActive = true,
+            email = tokenManager.getUserEmail(),
+            phone = tokenManager.getUserPhone(),
+            address = tokenManager.getHospitalAddress(),
+            city = tokenManager.getHospitalCity(),
+            latitude = "21.1458",
+            longitude = "79.0882",
+            totalAmbulances = totalFromToken,
+            availableAmbulances = availFromToken
+        )
+
+        val storedUnits = loadOrInitializeFleetUnits(totalFromToken, availFromToken, initialProfile.phone)
+        _uiState.update {
+            it.copy(
+                hospitalProfile = initialProfile,
+                ambulances = storedUnits
+            )
+        }
     }
 
     private fun observeLiveSyncHub() {
         viewModelScope.launch {
             LiveSyncHub.syncedEmergencies.collect { syncedList ->
-                if (syncedList.isEmpty()) return@collect
                 mergeSyncedEmergencies(syncedList)
             }
         }
@@ -81,143 +169,335 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
     private fun startBackendAutoSync() {
         viewModelScope.launch {
             while (isActive) {
-                val token = tokenManager.getAuthToken()
-                if (!token.isNullOrBlank() && tokenManager.isHospital()) {
-                    val profile = _uiState.value.hospitalProfile
-                    val hospLat = profile.latitude.toDoubleOrNull() ?: 23.2599
-                    val hospLon = profile.longitude.toDoubleOrNull() ?: 77.4126
-
-                    repo.getAlerts(token).onSuccess { alerts ->
-                        LiveSyncHub.syncFromBackendHospitalAlerts(
-                            alerts = alerts,
-                            hospitalName = profile.name,
-                            hospitalLat = hospLat,
-                            hospitalLon = hospLon
-                        )
-                    }
-                    repo.getStats(token).onSuccess { stats ->
-                        tokenManager.saveHospitalFleet(
-                            stats.totalAmbulances,
-                            stats.availableAmbulances
-                        )
-                    }
-                }
+                fetchBackendSnapshot(userInitiated = false)
                 delay(4000)
             }
         }
     }
 
+    fun refreshDashboard(userInitiated: Boolean = true) {
+        viewModelScope.launch {
+            fetchBackendSnapshot(userInitiated = userInitiated)
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(lastErrorMessage = null) }
+    }
+
+    private suspend fun fetchBackendSnapshot(userInitiated: Boolean) {
+        val token = tokenManager.getAuthToken()
+        if (token.isNullOrBlank() || !tokenManager.isHospital()) {
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isRefreshing = false,
+                    lastSyncTimeLabel = currentTimeString()
+                )
+            }
+            return
+        }
+
+        if (userInitiated) {
+            _uiState.update { it.copy(isRefreshing = true, lastErrorMessage = null) }
+        }
+
+        repo.getHospitalProfile(token).onSuccess { hosp ->
+            val updatedProfile = HospitalProfile(
+                id = hosp.id,
+                name = hosp.name,
+                isActive = hosp.isActive,
+                email = hosp.email,
+                phone = hosp.phoneNumber,
+                address = hosp.address,
+                city = hosp.city,
+                latitude = hosp.latitude.toString(),
+                longitude = hosp.longitude.toString(),
+                totalAmbulances = hosp.totalAmbulances,
+                availableAmbulances = hosp.availableAmbulances
+            )
+            tokenManager.saveHospitalFleet(hosp.totalAmbulances, hosp.availableAmbulances)
+            _uiState.update { state ->
+                val reconciled = reconcileFleetSize(
+                    current = state.ambulances,
+                    targetTotal = hosp.totalAmbulances,
+                    targetAvailable = hosp.availableAmbulances,
+                    defaultPhone = hosp.phoneNumber
+                )
+                saveFleetUnits(reconciled)
+                state.copy(
+                    hospitalProfile = updatedProfile,
+                    ambulances = reconciled
+                )
+            }
+        }
+
+        val statsResult = repo.getStats(token)
+        statsResult.onSuccess { stats ->
+            tokenManager.saveHospitalFleet(stats.totalAmbulances, stats.availableAmbulances)
+            _uiState.update { it.copy(backendStats = stats) }
+        }
+
+        val alertsResult = repo.getAlerts(token)
+        alertsResult.onSuccess { backendAlerts ->
+            val profile = _uiState.value.hospitalProfile
+            val hospLat = profile.latitude.toDoubleOrNull() ?: 21.1458
+            val hospLon = profile.longitude.toDoubleOrNull() ?: 79.0882
+
+            if (backendAlerts.isNotEmpty()) {
+                LiveSyncHub.syncFromBackendHospitalAlerts(
+                    alerts = backendAlerts,
+                    hospitalName = profile.name,
+                    hospitalLat = hospLat,
+                    hospitalLon = hospLon
+                )
+            } else {
+                mergeBackendAlertsDirectly(emptyList())
+            }
+
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isRefreshing = false,
+                    lastErrorMessage = null,
+                    lastSyncTimeLabel = "Live • ${currentTimeString()}"
+                )
+            }
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isRefreshing = false,
+                    lastErrorMessage = if (userInitiated) err.message ?: "Unable to reach hospital server" else it.lastErrorMessage,
+                    lastSyncTimeLabel = "Offline / Cached"
+                )
+            }
+        }
+    }
+
+    private fun mergeBackendAlertsDirectly(alerts: List<com.accidentguard.data.model.EmergencyAlert>) {
+        if (alerts.isEmpty() && LiveSyncHub.syncedEmergencies.value.isEmpty()) {
+            _uiState.update { it.copy(isInitialLoading = false, isRefreshing = false) }
+        }
+    }
+
     private fun mergeSyncedEmergencies(syncedList: List<SyncedEmergency>) {
         _uiState.update { state ->
-            val currentMap = state.emergencies.associateBy { it.id }.toMutableMap()
+            val existingById = state.emergencies.associateBy { it.id }
+            val hospLat = state.hospitalProfile.latitude.toDoubleOrNull() ?: 21.1458
+            val hospLon = state.hospitalProfile.longitude.toDoubleOrNull() ?: 79.0882
             val newNotifications = mutableListOf<HospitalNotification>()
-            val newDispatches = state.dispatches.toMutableMap()
-            val hospLat = state.hospitalProfile.latitude.toDoubleOrNull() ?: 23.2599
-            val hospLon = state.hospitalProfile.longitude.toDoubleOrNull() ?: 77.4126
+            val dispatchesMap = state.dispatches.toMutableMap()
+            val admissionsList = state.admissions.toMutableList()
+            val activityList = mutableListOf<HospitalActivityEvent>()
 
-            syncedList.forEach { synced ->
-                val existing = currentMap[synced.emergencyId]
-                val mappedStatus = when (synced.hospitalStatus.uppercase()) {
+            val mergedEmergencies = syncedList.map { synced ->
+                val existing = existingById[synced.emergencyId]
+                val statusEnum = when (synced.hospitalStatus.uppercase()) {
                     "PENDING" -> EmergencyStatus.PENDING
                     "ACCEPTED" -> EmergencyStatus.ACCEPTED
                     "DISPATCHED", "ON_THE_WAY", "ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL" -> EmergencyStatus.DISPATCHED
+                    "ADMITTED", "DISCHARGED" -> EmergencyStatus.ADMITTED
                     "REJECTED", "CANCELLED" -> EmergencyStatus.REJECTED
-                    "ADMITTED", "DISCHARGED", "COMPLETED" -> EmergencyStatus.COMPLETED
+                    "COMPLETED" -> EmergencyStatus.COMPLETED
                     else -> existing?.status ?: EmergencyStatus.PENDING
                 }
 
                 val severity = when {
+                    synced.impactG >= 8.0f -> EmergencySeverity.CRITICAL
                     synced.impactG >= 5.0f -> EmergencySeverity.HIGH
                     synced.impactG >= 2.5f -> EmergencySeverity.MEDIUM
                     else -> EmergencySeverity.LOW
                 }
 
-                val dist = LiveSyncHub.calculateDistanceKm(
-                    synced.latitude,
-                    synced.longitude,
-                    hospLat,
-                    hospLon
-                )
-                val eta = synced.etaMinutes ?: LiveSyncHub.estimateEtaMinutes(dist)
+                val hasCoords = synced.latitude != 0.0 || synced.longitude != 0.0
+                val dist = if (hasCoords) {
+                    LiveSyncHub.calculateDistanceKm(synced.latitude, synced.longitude, hospLat, hospLon)
+                } else {
+                    0.0
+                }
+                val eta = synced.etaMinutes ?: if (hasCoords) LiveSyncHub.estimateEtaMinutes(dist) else 0
 
                 val alert = EmergencyAlert(
                     id = synced.emergencyId,
                     dateTime = synced.dateTime.ifBlank { currentDateTimeString() },
                     location = synced.locationText,
-                    landmark = "Victim: ${synced.victimName} (${synced.vehicleName} • ${synced.vehicleNumber})",
-                    description = "Live crash telemetry detected (${synced.impactG}G impact). Vehicle: ${synced.vehicleName} (${synced.vehicleNumber}). Contact: ${synced.victimPhone}.",
-                    victimsCount = existing?.victimsCount ?: 1,
-                    vehiclesCount = existing?.vehiclesCount ?: 1,
+                    landmark = "${synced.vehicleName} (${synced.vehicleNumber})",
+                    description = "Impact: ${synced.impactG}G • Victim: ${synced.victimName} (${synced.victimPhone})",
+                    victimsCount = 1,
+                    vehiclesCount = 1,
                     severity = severity,
-                    status = mappedStatus,
-                    timeAgo = if (existing == null) "Just now" else existing.timeAgo,
+                    status = statusEnum,
+                    timeAgo = existing?.timeAgo ?: synced.dateTime.substringAfter(",").trim().ifBlank { "Live" },
                     latitude = synced.latitude,
                     longitude = synced.longitude,
                     distanceKm = dist,
                     etaMinutes = eta,
-                    rejectionReason = synced.rejectionReason
-                        ?: if (synced.hospitalStatus == "CANCELLED") "Cancelled by user" else existing?.rejectionReason,
+                    impactG = synced.impactG.toDouble(),
+                    rejectionReason = synced.rejectionReason ?: existing?.rejectionReason,
                     rejectionRemarks = synced.rejectionRemarks ?: existing?.rejectionRemarks,
                     assignedAmbulanceId = existing?.assignedAmbulanceId,
+                    assignedAmbulanceNumber = synced.ambulanceNumber ?: existing?.assignedAmbulanceNumber,
+                    assignedDriverName = synced.driverName ?: existing?.assignedDriverName,
+                    assignedDriverPhone = synced.driverPhone ?: existing?.assignedDriverPhone,
+                    notes = synced.admissionNotes ?: existing?.notes,
+                    createdAt = synced.dateTime,
+                    dispatchedAt = existing?.dispatchedAt,
+                    admittedAt = existing?.admittedAt,
                     backendAlertId = synced.backendAlertId ?: existing?.backendAlertId,
+                    backendAccidentId = synced.backendAccidentId ?: existing?.backendAccidentId,
                     victimName = synced.victimName,
                     victimPhone = synced.victimPhone,
-                    vehicleInfo = "${synced.vehicleName} (${synced.vehicleNumber})"
+                    vehicleName = synced.vehicleName,
+                    vehicleNumber = synced.vehicleNumber
                 )
 
-                currentMap[synced.emergencyId] = alert
-
-                if (existing == null && seenLiveEmergencyIds.add(synced.emergencyId) && mappedStatus == EmergencyStatus.PENDING) {
+                if (existing == null && seenAlertIds.add(synced.emergencyId)) {
+                    val notifType = when (statusEnum) {
+                        EmergencyStatus.ADMITTED -> NotificationType.PATIENT_ADMITTED
+                        EmergencyStatus.DISPATCHED -> NotificationType.AMBULANCE_DISPATCHED
+                        EmergencyStatus.ACCEPTED -> NotificationType.EMERGENCY_ACCEPTED
+                        else -> NotificationType.NEW_EMERGENCY
+                    }
                     newNotifications.add(
                         HospitalNotification(
-                            id = "NOTIF-LIVE-${synced.emergencyId}-${System.currentTimeMillis()}",
-                            type = NotificationType.NEW_EMERGENCY,
-                            title = "Live Emergency Alert",
-                            subtitle = "${synced.emergencyId} • ${synced.victimName} (${synced.impactG}G)",
-                            timestamp = "Just now",
-                            isRead = false,
+                            id = "NOTIF-${synced.emergencyId}-${System.currentTimeMillis()}",
+                            type = notifType,
+                            title = when (statusEnum) {
+                                EmergencyStatus.PENDING -> "New Emergency Alert"
+                                EmergencyStatus.DISPATCHED -> "Ambulance Dispatched"
+                                EmergencyStatus.ADMITTED -> "Patient Admitted"
+                                else -> "Emergency Update"
+                            },
+                            subtitle = "${synced.emergencyId} • ${synced.victimName} (${severity.label})",
+                            timestamp = synced.dateTime.ifBlank { "Just now" },
+                            isRead = statusEnum != EmergencyStatus.PENDING,
                             targetEmergencyId = synced.emergencyId
                         )
                     )
                 }
 
-                if (!synced.ambulanceNumber.isNullOrBlank() && !newDispatches.containsKey(synced.emergencyId)) {
-                    newDispatches[synced.emergencyId] = DispatchRecord(
+                // Sync Dispatch record
+                if (!synced.ambulanceNumber.isNullOrBlank() &&
+                    (statusEnum == EmergencyStatus.DISPATCHED || statusEnum == EmergencyStatus.ADMITTED || statusEnum == EmergencyStatus.COMPLETED)
+                ) {
+                    val prevDispatch = dispatchesMap[synced.emergencyId]
+                    val mappedStep = when (synced.hospitalStatus.uppercase()) {
+                        "ARRIVED_AT_SCENE" -> DispatchStep.ARRIVED
+                        "ARRIVED_AT_HOSPITAL", "ADMITTED" -> DispatchStep.ADMITTED
+                        "COMPLETED" -> DispatchStep.COMPLETED
+                        else -> prevDispatch?.currentStep ?: DispatchStep.DISPATCHED
+                    }
+                    dispatchesMap[synced.emergencyId] = DispatchRecord(
                         emergencyId = synced.emergencyId,
-                        ambulanceId = "AMB-LIVE",
+                        backendAlertId = alert.backendAlertId,
+                        ambulanceId = prevDispatch?.ambulanceId ?: "AMB-UNIT",
                         ambulanceReg = synced.ambulanceNumber,
-                        driverName = synced.driverName ?: "Emergency Team",
+                        driverName = synced.driverName ?: "Emergency Unit",
                         driverPhone = synced.driverPhone ?: "108",
-                        currentStep = DispatchStep.ON_THE_WAY,
-                        stepTimestamps = mapOf(
-                            DispatchStep.ACCEPTED to currentTimeString(),
+                        currentStep = mappedStep,
+                        stepTimestamps = prevDispatch?.stepTimestamps ?: mapOf(
+                            DispatchStep.REPORTED to alert.dateTime,
+                            DispatchStep.NOTIFIED to alert.dateTime,
                             DispatchStep.DISPATCHED to currentTimeString()
                         ),
-                        etaMinutes = eta,
-                        distanceKm = dist
+                        etaMinutes = synced.etaMinutes,
+                        distanceKm = if (hasCoords) dist else null,
+                        accidentLat = synced.latitude,
+                        accidentLon = synced.longitude,
+                        lastUpdatedLabel = currentTimeString()
                     )
+                }
+
+                // Sync Admission record from backend ADMITTED alerts
+                if (statusEnum == EmergencyStatus.ADMITTED &&
+                    admissionsList.none { it.emergencyId == synced.emergencyId }
+                ) {
+                    admissionsList.add(
+                        0,
+                        PatientAdmission(
+                            id = "ADM-${synced.emergencyId}",
+                            backendAlertId = synced.backendAlertId,
+                            emergencyId = synced.emergencyId,
+                            patientName = synced.victimName,
+                            contactPhone = synced.victimPhone,
+                            contactEmail = "",
+                            vehicleInfo = "${synced.vehicleName} (${synced.vehicleNumber})",
+                            injuryDescription = severity.label + " Impact (${synced.impactG}G)",
+                            medicalCondition = severity.label,
+                            admissionPriority = when (severity) {
+                                EmergencySeverity.CRITICAL -> AdmissionPriority.CRITICAL
+                                EmergencySeverity.HIGH -> AdmissionPriority.URGENT
+                                else -> AdmissionPriority.STANDARD
+                            },
+                            admissionDateTime = synced.dateTime.ifBlank { currentDateTimeString() },
+                            admissionStatus = if (synced.hospitalStatus.equals("DISCHARGED", true)) {
+                                AdmissionStatus.DISCHARGED
+                            } else {
+                                AdmissionStatus.ADMITTED
+                            },
+                            notes = synced.admissionNotes ?: "Admitted via emergency alert"
+                        )
+                    )
+                }
+
+                // Recent activity event
+                activityList.add(
+                    HospitalActivityEvent(
+                        id = "ACT-${synced.emergencyId}",
+                        title = when (statusEnum) {
+                            EmergencyStatus.PENDING -> "Emergency received • ${synced.emergencyId}"
+                            EmergencyStatus.ACCEPTED -> "Emergency accepted • ${synced.emergencyId}"
+                            EmergencyStatus.DISPATCHED -> "Ambulance ${synced.ambulanceNumber ?: ""} dispatched"
+                            EmergencyStatus.ADMITTED -> "Patient ${synced.victimName} admitted"
+                            EmergencyStatus.COMPLETED -> "Emergency ${synced.emergencyId} completed"
+                            EmergencyStatus.REJECTED -> "Emergency ${synced.emergencyId} rejected"
+                        },
+                        subtitle = "${synced.victimName} • ${synced.locationText}",
+                        timestamp = synced.dateTime.ifBlank { "Live" },
+                        type = when (statusEnum) {
+                            EmergencyStatus.ADMITTED -> NotificationType.PATIENT_ADMITTED
+                            EmergencyStatus.DISPATCHED -> NotificationType.AMBULANCE_DISPATCHED
+                            EmergencyStatus.ACCEPTED -> NotificationType.EMERGENCY_ACCEPTED
+                            else -> NotificationType.NEW_EMERGENCY
+                        },
+                        emergencyId = synced.emergencyId
+                    )
+                )
+
+                alert
+            }
+
+            // Reconcile dispatched ambulance unit statuses
+            val dispatchedRegs = mergedEmergencies
+                .filter { it.status == EmergencyStatus.DISPATCHED && !it.assignedAmbulanceNumber.isNullOrBlank() }
+                .associateBy { it.assignedAmbulanceNumber!! }
+
+            val updatedFleet = state.ambulances.map { unit ->
+                val matched = dispatchedRegs[unit.registrationNumber]
+                if (matched != null) {
+                    unit.copy(
+                        status = AmbulanceStatus.DISPATCHED,
+                        assignedEmergencyId = matched.id,
+                        currentLocation = matched.location
+                    )
+                } else if (unit.status == AmbulanceStatus.DISPATCHED && unit.assignedEmergencyId != null) {
+                    unit.copy(status = AmbulanceStatus.AVAILABLE, assignedEmergencyId = null, currentLocation = null)
+                } else {
+                    unit
                 }
             }
 
-            // Keep live synced emergencies ordered newest first above defaults
-            val syncedIds = syncedList.map { it.emergencyId }.toSet()
-            val liveFirst = syncedList.mapNotNull { currentMap[it.emergencyId] }
-            val remaining = state.emergencies.filter { it.id !in syncedIds }
-
             state.copy(
-                emergencies = liveFirst + remaining,
-                dispatches = newDispatches,
-                notifications = newNotifications + state.notifications
+                emergencies = mergedEmergencies,
+                ambulances = updatedFleet,
+                dispatches = dispatchesMap,
+                admissions = admissionsList,
+                notifications = newNotifications + state.notifications,
+                activities = (activityList + state.activities).distinctBy { it.id }.take(10),
+                isInitialLoading = false
             )
         }
-    }
-
-    private fun currentTimeString(): String {
-        return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-    }
-
-    private fun currentDateTimeString(): String {
-        return SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
     }
 
     fun getLatestActiveDispatch(): DispatchRecord? =
@@ -225,8 +505,9 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             ?: _uiState.value.dispatches.values.firstOrNull()
 
     fun acceptEmergency(emergencyId: String) {
-        val alert = _uiState.value.emergencies.find { it.id == emergencyId }
+        val alert = _uiState.value.emergencies.find { it.id == emergencyId } ?: return
         val profile = _uiState.value.hospitalProfile
+        val now = currentTimeString()
 
         _uiState.update { state ->
             val updated = state.emergencies.map { item ->
@@ -236,18 +517,17 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
                     item
                 }
             }
-            val newNotification = HospitalNotification(
-                id = "NOTIF-${System.currentTimeMillis()}",
+            val event = HospitalActivityEvent(
+                id = "ACT-ACC-$emergencyId-$now",
+                title = "Emergency accepted • $emergencyId",
+                subtitle = "${alert.victimName ?: "Patient"} • Preparing dispatch",
+                timestamp = now,
                 type = NotificationType.EMERGENCY_ACCEPTED,
-                title = "Emergency Accepted",
-                subtitle = "$emergencyId accepted for response",
-                timestamp = "Just now",
-                isRead = false,
-                targetEmergencyId = emergencyId
+                emergencyId = emergencyId
             )
             state.copy(
                 emergencies = updated,
-                notifications = listOf(newNotification) + state.notifications
+                activities = listOf(event) + state.activities.take(9)
             )
         }
 
@@ -255,11 +535,11 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             emergencyId = emergencyId,
             status = "ACCEPTED",
             hospitalName = profile.name,
-            hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-            hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126,
-            etaMinutes = alert?.etaMinutes,
-            latitude = alert?.latitude,
-            longitude = alert?.longitude
+            hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+            hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882,
+            etaMinutes = alert.etaMinutes,
+            latitude = alert.latitude,
+            longitude = alert.longitude
         )
     }
 
@@ -286,8 +566,8 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             emergencyId = emergencyId,
             status = "REJECTED",
             hospitalName = profile.name,
-            hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-            hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126,
+            hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+            hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882,
             rejectionReason = reason,
             rejectionRemarks = remarks.ifBlank { null },
             latitude = alert?.latitude,
@@ -295,20 +575,68 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    fun dispatchAmbulance(emergencyId: String, ambulanceId: String) {
+    fun dispatchAmbulance(
+        emergencyId: String,
+        ambulanceId: String,
+        notes: String = "Dispatched from Hospital Operations Center",
+        onResult: (Result<String>) -> Unit
+    ) {
         val currentState = _uiState.value
-        val emergency = currentState.emergencies.find { it.id == emergencyId } ?: return
-        val ambulance = currentState.ambulances.find { it.id == ambulanceId } ?: return
-        val profile = currentState.hospitalProfile
+        val emergency = currentState.emergencies.find { it.id == emergencyId }
+        val ambulance = currentState.ambulances.find { it.id == ambulanceId }
+        if (emergency == null || ambulance == null) {
+            onResult(Result.failure(Exception("Emergency or ambulance selection invalid")))
+            return
+        }
+
+        val token = tokenManager.getAuthToken()
+        val backendAlertId = emergency.backendAlertId
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionLoading = true, lastErrorMessage = null) }
+
+            if (!token.isNullOrBlank() && backendAlertId != null) {
+                val apiResult = repo.dispatchAmbulance(
+                    token = token,
+                    alertId = backendAlertId,
+                    ambulanceNumber = ambulance.registrationNumber,
+                    driverName = ambulance.driverName,
+                    driverPhone = ambulance.driverPhone,
+                    etaMinutes = emergency.etaMinutes.coerceAtLeast(5),
+                    notes = notes
+                )
+                apiResult.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isActionLoading = false,
+                            lastErrorMessage = err.message ?: "Dispatch API request failed"
+                        )
+                    }
+                    onResult(Result.failure(err))
+                    return@launch
+                }
+            }
+
+            applySuccessfulDispatch(emergency, ambulance)
+            _uiState.update { it.copy(isActionLoading = false) }
+            onResult(Result.success("${ambulance.registrationNumber} dispatched to $emergencyId"))
+        }
+    }
+
+    private fun applySuccessfulDispatch(emergency: EmergencyAlert, ambulance: Ambulance) {
+        val profile = _uiState.value.hospitalProfile
+        val now = currentTimeString()
 
         _uiState.update { state ->
-            val now = currentTimeString()
-
             val updatedEmergencies = state.emergencies.map { alert ->
-                if (alert.id == emergencyId) {
+                if (alert.id == emergency.id) {
                     alert.copy(
                         status = EmergencyStatus.DISPATCHED,
-                        assignedAmbulanceId = ambulance.id
+                        assignedAmbulanceId = ambulance.id,
+                        assignedAmbulanceNumber = ambulance.registrationNumber,
+                        assignedDriverName = ambulance.driverName,
+                        assignedDriverPhone = ambulance.driverPhone,
+                        dispatchedAt = now
                     )
                 } else {
                     alert
@@ -316,48 +644,63 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             }
 
             val updatedAmbulances = state.ambulances.map { amb ->
-                if (amb.id == ambulanceId) amb.copy(status = AmbulanceStatus.DISPATCHED) else amb
+                if (amb.id == ambulance.id) {
+                    amb.copy(
+                        status = AmbulanceStatus.DISPATCHED,
+                        assignedEmergencyId = emergency.id,
+                        currentLocation = emergency.location
+                    )
+                } else {
+                    amb
+                }
             }
+            saveFleetUnits(updatedAmbulances)
 
             val dispatchRecord = DispatchRecord(
-                emergencyId = emergencyId,
+                emergencyId = emergency.id,
+                backendAlertId = emergency.backendAlertId,
                 ambulanceId = ambulance.id,
                 ambulanceReg = ambulance.registrationNumber,
                 driverName = ambulance.driverName,
                 driverPhone = ambulance.driverPhone,
-                currentStep = DispatchStep.ON_THE_WAY,
+                currentStep = DispatchStep.DISPATCHED,
                 stepTimestamps = mapOf(
+                    DispatchStep.REPORTED to emergency.dateTime,
+                    DispatchStep.NOTIFIED to emergency.dateTime,
                     DispatchStep.ACCEPTED to now,
+                    DispatchStep.ASSIGNED to now,
                     DispatchStep.DISPATCHED to now
                 ),
-                etaMinutes = emergency.etaMinutes,
-                distanceKm = emergency.distanceKm
+                etaMinutes = emergency.etaMinutes.takeIf { it > 0 },
+                distanceKm = emergency.distanceKm.takeIf { it > 0.0 },
+                accidentLat = emergency.latitude,
+                accidentLon = emergency.longitude,
+                lastUpdatedLabel = now
             )
 
-            val newNotification = HospitalNotification(
-                id = "NOTIF-${System.currentTimeMillis()}",
+            val event = HospitalActivityEvent(
+                id = "ACT-DISP-${emergency.id}-$now",
+                title = "Ambulance ${ambulance.registrationNumber} dispatched",
+                subtitle = "${emergency.id} • Driver: ${ambulance.driverName}",
+                timestamp = now,
                 type = NotificationType.AMBULANCE_DISPATCHED,
-                title = "Ambulance Dispatched",
-                subtitle = "${ambulance.registrationNumber} • $emergencyId",
-                timestamp = "Just now",
-                isRead = false,
-                targetEmergencyId = emergencyId
+                emergencyId = emergency.id
             )
 
             state.copy(
                 emergencies = updatedEmergencies,
                 ambulances = updatedAmbulances,
-                dispatches = state.dispatches + (emergencyId to dispatchRecord),
-                notifications = listOf(newNotification) + state.notifications
+                dispatches = state.dispatches + (emergency.id to dispatchRecord),
+                activities = listOf(event) + state.activities.take(9)
             )
         }
 
         LiveSyncHub.upsertFromHospitalAction(
-            emergencyId = emergencyId,
-            status = "ON_THE_WAY",
+            emergencyId = emergency.id,
+            status = "DISPATCHED",
             hospitalName = profile.name,
-            hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-            hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126,
+            hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+            hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882,
             ambulanceNumber = ambulance.registrationNumber,
             driverName = ambulance.driverName,
             driverPhone = ambulance.driverPhone,
@@ -365,22 +708,6 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             latitude = emergency.latitude,
             longitude = emergency.longitude
         )
-
-        val token = tokenManager.getAuthToken()
-        val backendAlertId = emergency.backendAlertId
-        if (!token.isNullOrBlank() && backendAlertId != null) {
-            viewModelScope.launch {
-                repo.dispatchAmbulance(
-                    token = token,
-                    alertId = backendAlertId,
-                    ambulanceNumber = ambulance.registrationNumber,
-                    driverName = ambulance.driverName,
-                    driverPhone = ambulance.driverPhone,
-                    etaMinutes = emergency.etaMinutes,
-                    notes = "Dispatched from Hospital Operations Center"
-                )
-            }
-        }
     }
 
     fun updateDispatchStep(emergencyId: String, nextStep: DispatchStep) {
@@ -388,12 +715,11 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
         val currentDispatch = currentState.dispatches[emergencyId] ?: return
         val emergency = currentState.emergencies.find { it.id == emergencyId }
         val profile = currentState.hospitalProfile
+        val now = currentTimeString()
 
         _uiState.update { state ->
             val current = state.dispatches[emergencyId] ?: return@update state
-            val now = currentTimeString()
             val updatedTimestamps = current.stepTimestamps.toMutableMap()
-
             DispatchStep.entries.filter { it.order <= nextStep.order }.forEach { step ->
                 if (!updatedTimestamps.containsKey(step)) {
                     updatedTimestamps[step] = now
@@ -403,7 +729,8 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             val updatedDispatch = current.copy(
                 currentStep = nextStep,
                 stepTimestamps = updatedTimestamps,
-                etaMinutes = if (nextStep.order >= DispatchStep.ARRIVED_AT_SCENE.order) 0 else current.etaMinutes
+                etaMinutes = if (nextStep.order >= DispatchStep.ARRIVED.order) 0 else current.etaMinutes,
+                lastUpdatedLabel = now
             )
 
             val updatedEmergencies = if (nextStep == DispatchStep.COMPLETED) {
@@ -416,11 +743,16 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
 
             val updatedAmbulances = if (nextStep == DispatchStep.COMPLETED) {
                 state.ambulances.map {
-                    if (it.id == current.ambulanceId) it.copy(status = AmbulanceStatus.AVAILABLE) else it
+                    if (it.id == current.ambulanceId) {
+                        it.copy(status = AmbulanceStatus.AVAILABLE, assignedEmergencyId = null, currentLocation = null)
+                    } else {
+                        it
+                    }
                 }
             } else {
                 state.ambulances
             }
+            saveFleetUnits(updatedAmbulances)
 
             state.copy(
                 dispatches = state.dispatches + (emergencyId to updatedDispatch),
@@ -430,11 +762,11 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
         }
 
         val syncStatus = when (nextStep) {
-            DispatchStep.ACCEPTED -> "ACCEPTED"
-            DispatchStep.DISPATCHED -> "DISPATCHED"
-            DispatchStep.ON_THE_WAY -> "ON_THE_WAY"
-            DispatchStep.ARRIVED_AT_SCENE -> "ARRIVED_AT_SCENE"
-            DispatchStep.ARRIVED_AT_HOSPITAL -> "ARRIVED_AT_HOSPITAL"
+            DispatchStep.REPORTED, DispatchStep.NOTIFIED -> "PENDING"
+            DispatchStep.ACCEPTED, DispatchStep.ASSIGNED -> "ACCEPTED"
+            DispatchStep.DISPATCHED -> "ON_THE_WAY"
+            DispatchStep.ARRIVED -> "ARRIVED_AT_SCENE"
+            DispatchStep.ADMITTED -> "ADMITTED"
             DispatchStep.COMPLETED -> "COMPLETED"
         }
 
@@ -442,12 +774,12 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             emergencyId = emergencyId,
             status = syncStatus,
             hospitalName = profile.name,
-            hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-            hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126,
+            hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+            hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882,
             ambulanceNumber = currentDispatch.ambulanceReg,
             driverName = currentDispatch.driverName,
             driverPhone = currentDispatch.driverPhone,
-            etaMinutes = if (nextStep.order >= DispatchStep.ARRIVED_AT_SCENE.order) 0 else currentDispatch.etaMinutes,
+            etaMinutes = if (nextStep.order >= DispatchStep.ARRIVED.order) 0 else currentDispatch.etaMinutes,
             latitude = emergency?.latitude,
             longitude = emergency?.longitude
         )
@@ -458,125 +790,203 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
         vehicleType: String,
         driverName: String,
         driverPhone: String,
-        initialStatus: AmbulanceStatus
+        initialStatus: AmbulanceStatus,
+        onResult: (Result<String>) -> Unit
     ) {
-        _uiState.update { state ->
-            val newAmbulance = Ambulance(
-                id = "AMB-${System.currentTimeMillis()}",
-                registrationNumber = registrationNumber.trim().uppercase(),
-                vehicleType = vehicleType,
-                driverName = driverName.trim(),
-                driverPhone = driverPhone.trim(),
-                status = initialStatus
-            )
-            val newList = listOf(newAmbulance) + state.ambulances
-            syncFleetToBackend(newList)
-            state.copy(ambulances = newList)
-        }
-    }
+        val newAmbulance = Ambulance(
+            id = "AMB-${System.currentTimeMillis()}",
+            registrationNumber = registrationNumber.trim().uppercase(),
+            vehicleType = vehicleType,
+            driverName = driverName.trim(),
+            driverPhone = driverPhone.trim(),
+            status = initialStatus
+        )
+        val newList = listOf(newAmbulance) + _uiState.value.ambulances
+        val newTotal = newList.size
+        val newAvailable = newList.count { it.status == AmbulanceStatus.AVAILABLE }
 
-    fun updateAmbulanceStatus(ambulanceId: String, newStatus: AmbulanceStatus) {
-        _uiState.update { state ->
-            val updated = state.ambulances.map { amb ->
-                if (amb.id == ambulanceId) amb.copy(status = newStatus) else amb
-            }
-            syncFleetToBackend(updated)
-            state.copy(ambulances = updated)
-        }
-    }
-
-    private fun syncFleetToBackend(ambulances: List<Ambulance>) {
-        val token = tokenManager.getAuthToken() ?: return
-        if (!tokenManager.isHospital()) return
-        val total = ambulances.size
-        val available = ambulances.count { it.status == AmbulanceStatus.AVAILABLE }
         viewModelScope.launch {
-            repo.updateFleet(token, total, available)
+            _uiState.update { it.copy(isActionLoading = true, lastErrorMessage = null) }
+            val token = tokenManager.getAuthToken()
+            if (!token.isNullOrBlank() && tokenManager.isHospital()) {
+                repo.updateFleet(token, totalAmbulances = newTotal, availableAmbulances = newAvailable)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(isActionLoading = false, lastErrorMessage = err.message ?: "Fleet update failed")
+                        }
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
+            }
+            saveFleetUnits(newList)
+            tokenManager.saveHospitalFleet(newTotal, newAvailable)
+            _uiState.update {
+                it.copy(
+                    ambulances = newList,
+                    isActionLoading = false,
+                    hospitalProfile = it.hospitalProfile.copy(
+                        totalAmbulances = newTotal,
+                        availableAmbulances = newAvailable
+                    )
+                )
+            }
+            onResult(Result.success("Ambulance ${newAmbulance.registrationNumber} added"))
+        }
+    }
+
+    fun updateAmbulanceStatus(
+        ambulanceId: String,
+        newStatus: AmbulanceStatus,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        val updatedList = _uiState.value.ambulances.map { amb ->
+            if (amb.id == ambulanceId) {
+                amb.copy(
+                    status = newStatus,
+                    assignedEmergencyId = if (newStatus == AmbulanceStatus.AVAILABLE) null else amb.assignedEmergencyId
+                )
+            } else {
+                amb
+            }
+        }
+        val total = updatedList.size
+        val available = updatedList.count { it.status == AmbulanceStatus.AVAILABLE }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionLoading = true, lastErrorMessage = null) }
+            val token = tokenManager.getAuthToken()
+            if (!token.isNullOrBlank() && tokenManager.isHospital()) {
+                repo.updateFleet(token, totalAmbulances = total, availableAmbulances = available)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(isActionLoading = false, lastErrorMessage = err.message ?: "Status update failed")
+                        }
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
+            }
+            saveFleetUnits(updatedList)
+            tokenManager.saveHospitalFleet(total, available)
+            _uiState.update {
+                it.copy(
+                    ambulances = updatedList,
+                    isActionLoading = false,
+                    hospitalProfile = it.hospitalProfile.copy(
+                        totalAmbulances = total,
+                        availableAmbulances = available
+                    )
+                )
+            }
+            onResult(Result.success("Ambulance status updated to ${newStatus.label}"))
         }
     }
 
     fun admitPatient(
         emergencyId: String,
         patientName: String,
-        age: Int,
-        gender: String,
-        injuryInfo: String,
+        contactPhone: String,
+        contactEmail: String,
+        vehicleInfo: String,
+        injuryDescription: String,
+        medicalCondition: String,
+        admissionPriority: AdmissionPriority,
         admissionDateTime: String,
-        admissionType: AdmissionType,
-        admissionStatus: AdmissionStatus,
-        notes: String
+        notes: String,
+        onResult: (Result<String>) -> Unit
     ) {
         val emergency = _uiState.value.emergencies.find { it.id == emergencyId }
         val profile = _uiState.value.hospitalProfile
-
-        _uiState.update { state ->
-            val newAdmission = PatientAdmission(
-                id = "PAT-${System.currentTimeMillis()}",
-                emergencyId = emergencyId,
-                patientName = patientName.trim(),
-                age = age,
-                gender = gender,
-                injuryInfo = injuryInfo.trim(),
-                admissionDateTime = admissionDateTime.ifBlank { currentDateTimeString() },
-                admissionType = admissionType,
-                admissionStatus = admissionStatus,
-                notes = notes.trim()
-            )
-            val newNotification = HospitalNotification(
-                id = "NOTIF-${System.currentTimeMillis()}",
-                type = NotificationType.PATIENT_ADMITTED,
-                title = "Patient Admitted",
-                subtitle = "${newAdmission.patientName} • $emergencyId",
-                timestamp = "Just now",
-                isRead = false,
-                targetEmergencyId = emergencyId,
-                targetAdmissionId = newAdmission.id
-            )
-            state.copy(
-                admissions = listOf(newAdmission) + state.admissions,
-                notifications = listOf(newNotification) + state.notifications
-            )
-        }
-
-        LiveSyncHub.upsertFromHospitalAction(
-            emergencyId = emergencyId,
-            status = if (admissionStatus == AdmissionStatus.ADMITTED) "ADMITTED" else "DISCHARGED",
-            hospitalName = profile.name,
-            hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-            hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126,
-            admissionNotes = "${injuryInfo.trim()} • ${notes.trim()}".trim(' ', '•'),
-            latitude = emergency?.latitude,
-            longitude = emergency?.longitude
-        )
-
         val token = tokenManager.getAuthToken()
         val backendAlertId = emergency?.backendAlertId
-        if (!token.isNullOrBlank() && backendAlertId != null) {
-            viewModelScope.launch {
-                repo.admitPatient(
-                    token = token,
-                    alertId = backendAlertId,
-                    notes = notes.ifBlank { injuryInfo }
+        val compiledNotes = buildString {
+            append("Patient: ${patientName.trim()}")
+            if (injuryDescription.isNotBlank()) append(" | Injury: ${injuryDescription.trim()}")
+            if (medicalCondition.isNotBlank()) append(" | Condition: ${medicalCondition.trim()}")
+            append(" | Priority: ${admissionPriority.label}")
+            if (notes.isNotBlank()) append(" | Notes: ${notes.trim()}")
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionLoading = true, lastErrorMessage = null) }
+
+            if (!token.isNullOrBlank() && backendAlertId != null) {
+                repo.admitPatient(token, backendAlertId, compiledNotes)
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(isActionLoading = false, lastErrorMessage = err.message ?: "Admission failed")
+                        }
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
+            }
+
+            val now = currentTimeString()
+            val newAdmission = PatientAdmission(
+                id = "PAT-${System.currentTimeMillis()}",
+                backendAlertId = backendAlertId,
+                emergencyId = emergencyId,
+                patientName = patientName.trim(),
+                contactPhone = contactPhone.trim(),
+                contactEmail = contactEmail.trim(),
+                vehicleInfo = vehicleInfo.trim(),
+                injuryDescription = injuryDescription.trim(),
+                medicalCondition = medicalCondition.trim(),
+                admissionPriority = admissionPriority,
+                admissionDateTime = admissionDateTime.ifBlank { currentDateTimeString() },
+                admissionStatus = AdmissionStatus.ADMITTED,
+                notes = notes.trim()
+            )
+
+            _uiState.update { state ->
+                val updatedEmergencies = state.emergencies.map {
+                    if (it.id == emergencyId) it.copy(status = EmergencyStatus.ADMITTED, admittedAt = now) else it
+                }
+                val event = HospitalActivityEvent(
+                    id = "ACT-ADM-${newAdmission.id}",
+                    title = "Patient ${newAdmission.patientName} admitted",
+                    subtitle = "$emergencyId • ${admissionPriority.label}",
+                    timestamp = now,
+                    type = NotificationType.PATIENT_ADMITTED,
+                    emergencyId = emergencyId
+                )
+                state.copy(
+                    isActionLoading = false,
+                    emergencies = updatedEmergencies,
+                    admissions = listOf(newAdmission) + state.admissions,
+                    activities = listOf(event) + state.activities.take(9)
                 )
             }
+
+            LiveSyncHub.upsertFromHospitalAction(
+                emergencyId = emergencyId,
+                status = "ADMITTED",
+                hospitalName = profile.name,
+                hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+                hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882,
+                admissionNotes = compiledNotes,
+                latitude = emergency?.latitude,
+                longitude = emergency?.longitude
+            )
+
+            onResult(Result.success("${newAdmission.patientName} admitted successfully"))
         }
     }
 
     fun toggleAdmissionStatus(patientId: String) {
-        var toggledEmergencyId: String? = null
-        var nextStatusEnum: AdmissionStatus? = null
+        var emId: String? = null
+        var nextStatus: AdmissionStatus? = null
 
         _uiState.update { state ->
             val updated = state.admissions.map { patient ->
                 if (patient.id == patientId) {
-                    val nextStatus = if (patient.admissionStatus == AdmissionStatus.ADMITTED) {
+                    val toggled = if (patient.admissionStatus == AdmissionStatus.ADMITTED) {
                         AdmissionStatus.DISCHARGED
                     } else {
                         AdmissionStatus.ADMITTED
                     }
-                    toggledEmergencyId = patient.emergencyId
-                    nextStatusEnum = nextStatus
-                    patient.copy(admissionStatus = nextStatus)
+                    emId = patient.emergencyId
+                    nextStatus = toggled
+                    patient.copy(admissionStatus = toggled)
                 } else {
                     patient
                 }
@@ -584,26 +994,27 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
             state.copy(admissions = updated)
         }
 
-        val emId = toggledEmergencyId
-        val next = nextStatusEnum
-        if (emId != null && next != null) {
+        val emergencyId = emId
+        val status = nextStatus
+        if (emergencyId != null && status != null) {
             val profile = _uiState.value.hospitalProfile
             LiveSyncHub.upsertFromHospitalAction(
-                emergencyId = emId,
-                status = if (next == AdmissionStatus.ADMITTED) "ADMITTED" else "DISCHARGED",
+                emergencyId = emergencyId,
+                status = if (status == AdmissionStatus.ADMITTED) "ADMITTED" else "DISCHARGED",
                 hospitalName = profile.name,
-                hospitalLat = profile.latitude.toDoubleOrNull() ?: 23.2599,
-                hospitalLon = profile.longitude.toDoubleOrNull() ?: 77.4126
+                hospitalLat = profile.latitude.toDoubleOrNull() ?: 21.1458,
+                hospitalLon = profile.longitude.toDoubleOrNull() ?: 79.0882
             )
         }
     }
 
     fun markNotificationRead(notificationId: String) {
         _uiState.update { state ->
-            val updated = state.notifications.map { notif ->
-                if (notif.id == notificationId) notif.copy(isRead = true) else notif
-            }
-            state.copy(notifications = updated)
+            state.copy(
+                notifications = state.notifications.map {
+                    if (it.id == notificationId) it.copy(isRead = true) else it
+                }
+            )
         }
     }
 
@@ -614,332 +1025,97 @@ class HospitalViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateHospitalProfile(updatedProfile: HospitalProfile) {
+        _uiState.update { it.copy(hospitalProfile = updatedProfile) }
+    }
+
+    fun toggleHospitalOnlineStatus() {
         _uiState.update { state ->
-            state.copy(hospitalProfile = updatedProfile)
+            state.copy(
+                hospitalProfile = state.hospitalProfile.copy(isActive = !state.hospitalProfile.isActive)
+            )
         }
     }
+
+    private fun currentTimeString(): String =
+        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+
+    private fun currentDateTimeString(): String =
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
+
+    private fun loadOrInitializeFleetUnits(total: Int, available: Int, defaultPhone: String): List<Ambulance> {
+        val raw = fleetPrefs.getString("units_json", null)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(raw)
+                val parsed = mutableListOf<Ambulance>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val statusName = obj.optString("status", AmbulanceStatus.AVAILABLE.name)
+                    val status = runCatching { AmbulanceStatus.valueOf(statusName) }
+                        .getOrDefault(AmbulanceStatus.AVAILABLE)
+                    parsed.add(
+                        Ambulance(
+                            id = obj.getString("id"),
+                            registrationNumber = obj.getString("reg"),
+                            vehicleType = obj.getString("type"),
+                            driverName = obj.getString("driver"),
+                            driverPhone = obj.getString("phone"),
+                            status = status
+                        )
+                    )
+                }
+                if (parsed.isNotEmpty()) {
+                    return reconcileFleetSize(parsed, total, available, defaultPhone)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return reconcileFleetSize(emptyList(), total, available, defaultPhone)
+    }
+
+    private fun reconcileFleetSize(
+        current: List<Ambulance>,
+        targetTotal: Int,
+        targetAvailable: Int,
+        defaultPhone: String
+    ): List<Ambulance> {
+        val list = current.toMutableList()
+        var idx = list.size + 1
+        while (list.size < targetTotal) {
+            val status = if (list.count { it.status == AmbulanceStatus.AVAILABLE } < targetAvailable) {
+                AmbulanceStatus.AVAILABLE
+            } else {
+                AmbulanceStatus.BUSY
+            }
+            list.add(
+                Ambulance(
+                    id = "AMB-UNIT-$idx",
+                    registrationNumber = "AMB-${idx.toString().padStart(2, '0')}",
+                    vehicleType = if (idx % 2 == 1) "ALS (Advanced Life Support)" else "BLS (Basic Life Support)",
+                    driverName = "Emergency Unit $idx",
+                    driverPhone = defaultPhone.ifBlank { "108" },
+                    status = status
+                )
+            )
+            idx++
+        }
+        return list
+    }
+
+    private fun saveFleetUnits(units: List<Ambulance>) {
+        val arr = JSONArray()
+        units.forEach { u ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", u.id)
+                    put("reg", u.registrationNumber)
+                    put("type", u.vehicleType)
+                    put("driver", u.driverName)
+                    put("phone", u.driverPhone)
+                    put("status", u.status.name)
+                }
+            )
+        }
+        fleetPrefs.edit().putString("units_json", arr.toString()).apply()
+    }
 }
-
-private fun defaultProfile() = HospitalProfile(
-    name = "City Care Hospital",
-    isActive = true,
-    email = "citycare@hospital.com",
-    phone = "0755-1234567",
-    address = "Hoshangabad Road, Bhopal, MP",
-    city = "Bhopal",
-    state = "Madhya Pradesh",
-    latitude = "23.2599",
-    longitude = "77.4126"
-)
-
-private fun defaultEmergencies() = listOf(
-    EmergencyAlert(
-        id = "ACC-2025-0342",
-        dateTime = "12 Jan 2025, 10:24 AM",
-        location = "Hoshangabad Road, Bhopal",
-        landmark = "Near Habibganj Railway Crossing",
-        description = "Two-wheeler and car collision, multiple injuries reported.",
-        victimsCount = 2,
-        vehiclesCount = 1,
-        severity = EmergencySeverity.HIGH,
-        status = EmergencyStatus.PENDING,
-        timeAgo = "10 min ago",
-        latitude = 23.2120,
-        longitude = 77.4345,
-        distanceKm = 6.4,
-        etaMinutes = 12
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0341",
-        dateTime = "12 Jan 2025, 10:12 AM",
-        location = "Airport Road, Bhopal",
-        landmark = "Lalghati Square Junction",
-        description = "Side-impact collision near Lalghati junction, moderate fractures.",
-        victimsCount = 1,
-        vehiclesCount = 2,
-        severity = EmergencySeverity.MEDIUM,
-        status = EmergencyStatus.PENDING,
-        timeAgo = "22 min ago",
-        latitude = 23.2810,
-        longitude = 77.3620,
-        distanceKm = 8.1,
-        etaMinutes = 16
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0340",
-        dateTime = "12 Jan 2025, 09:59 AM",
-        location = "MP Nagar, Bhopal",
-        landmark = "Zone-2 Traffic Signal",
-        description = "Multi-vehicle collision near Zone-2 signal, immediate trauma response required.",
-        victimsCount = 3,
-        vehiclesCount = 2,
-        severity = EmergencySeverity.HIGH,
-        status = EmergencyStatus.ACCEPTED,
-        timeAgo = "35 min ago",
-        latitude = 23.2332,
-        longitude = 77.4343,
-        distanceKm = 4.2,
-        etaMinutes = 9
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0339",
-        dateTime = "12 Jan 2025, 09:44 AM",
-        location = "Ayodhya Bypass, Bhopal",
-        landmark = "Near Minal Residency Gate",
-        description = "Two-wheeler skid incident on bypass service lane, patient conscious.",
-        victimsCount = 1,
-        vehiclesCount = 1,
-        severity = EmergencySeverity.LOW,
-        status = EmergencyStatus.REJECTED,
-        timeAgo = "50 min ago",
-        latitude = 23.2850,
-        longitude = 77.4650,
-        distanceKm = 11.5,
-        etaMinutes = 22,
-        rejectionReason = "Outside service capability",
-        rejectionRemarks = "Referred to nearest trauma center on Ayodhya Bypass."
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0338",
-        dateTime = "12 Jan 2025, 09:15 AM",
-        location = "Kolar Road, Bhopal",
-        landmark = "Kolar Tiraha Circle",
-        description = "Head-on collision near Kolar Tiraha, ambulance currently en route.",
-        victimsCount = 2,
-        vehiclesCount = 2,
-        severity = EmergencySeverity.HIGH,
-        status = EmergencyStatus.DISPATCHED,
-        timeAgo = "1 hr ago",
-        latitude = 23.1912,
-        longitude = 77.4190,
-        distanceKm = 5.8,
-        etaMinutes = 11,
-        assignedAmbulanceId = "AMB-02"
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0337",
-        dateTime = "12 Jan 2025, 08:40 AM",
-        location = "BHEL Habibganj, Bhopal",
-        landmark = "Habibganj Naka Chowk",
-        description = "Auto-rickshaw overturn near Habibganj Naka, one passenger injured.",
-        victimsCount = 1,
-        vehiclesCount = 1,
-        severity = EmergencySeverity.MEDIUM,
-        status = EmergencyStatus.PENDING,
-        timeAgo = "1 hr 30 min ago",
-        latitude = 23.2290,
-        longitude = 77.4385,
-        distanceKm = 3.9,
-        etaMinutes = 8
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0336",
-        dateTime = "12 Jan 2025, 08:10 AM",
-        location = "Arera Colony, Bhopal",
-        landmark = "E-4 Sector Crossing",
-        description = "Intersection collision at E-4 Arera Colony with airbag deployment.",
-        victimsCount = 2,
-        vehiclesCount = 2,
-        severity = EmergencySeverity.MEDIUM,
-        status = EmergencyStatus.PENDING,
-        timeAgo = "2 hrs ago",
-        latitude = 23.2180,
-        longitude = 77.4290,
-        distanceKm = 3.4,
-        etaMinutes = 7
-    ),
-    EmergencyAlert(
-        id = "ACC-2025-0335",
-        dateTime = "12 Jan 2025, 07:45 AM",
-        location = "Shahpura Lake Road, Bhopal",
-        landmark = "Near Shahpura Park",
-        description = "Sedan hit road divider near Shahpura Lake, emergency medical check needed.",
-        victimsCount = 1,
-        vehiclesCount = 1,
-        severity = EmergencySeverity.HIGH,
-        status = EmergencyStatus.PENDING,
-        timeAgo = "2 hrs 30 min ago",
-        latitude = 23.2050,
-        longitude = 77.4210,
-        distanceKm = 4.7,
-        etaMinutes = 10
-    )
-)
-
-private fun defaultAmbulances() = listOf(
-    Ambulance(
-        id = "AMB-01",
-        registrationNumber = "MP04 AB 1234",
-        vehicleType = "ALS (Advanced Life Support)",
-        driverName = "Suresh Yadav",
-        driverPhone = "9876543210",
-        status = AmbulanceStatus.AVAILABLE
-    ),
-    Ambulance(
-        id = "AMB-02",
-        registrationNumber = "MP04 CD 5678",
-        vehicleType = "ALS (Advanced Life Support)",
-        driverName = "Vikram Singh",
-        driverPhone = "9826112233",
-        status = AmbulanceStatus.DISPATCHED
-    ),
-    Ambulance(
-        id = "AMB-03",
-        registrationNumber = "MP04 EF 9012",
-        vehicleType = "BLS (Basic Life Support)",
-        driverName = "Ravi Gupta",
-        driverPhone = "9893044556",
-        status = AmbulanceStatus.AVAILABLE
-    ),
-    Ambulance(
-        id = "AMB-04",
-        registrationNumber = "MP04 GH 3456",
-        vehicleType = "ICU Mobile Unit",
-        driverName = "Deepak Singh",
-        driverPhone = "9755667788",
-        status = AmbulanceStatus.MAINTENANCE
-    ),
-    Ambulance(
-        id = "AMB-05",
-        registrationNumber = "MP04 KL 2468",
-        vehicleType = "ALS (Advanced Life Support)",
-        driverName = "Amit Sharma",
-        driverPhone = "9827099887",
-        status = AmbulanceStatus.AVAILABLE
-    ),
-    Ambulance(
-        id = "AMB-06",
-        registrationNumber = "MP04 MN 1357",
-        vehicleType = "BLS (Basic Life Support)",
-        driverName = "Rajesh Verma",
-        driverPhone = "9981234567",
-        status = AmbulanceStatus.AVAILABLE
-    ),
-    Ambulance(
-        id = "AMB-07",
-        registrationNumber = "MP04 PQ 7788",
-        vehicleType = "First Responder Van",
-        driverName = "Sunil Patel",
-        driverPhone = "9425011223",
-        status = AmbulanceStatus.AVAILABLE
-    )
-)
-
-private fun defaultDispatches() = mapOf(
-    "ACC-2025-0338" to DispatchRecord(
-        emergencyId = "ACC-2025-0338",
-        ambulanceId = "AMB-02",
-        ambulanceReg = "MP04 CD 5678",
-        driverName = "Vikram Singh",
-        driverPhone = "9826112233",
-        currentStep = DispatchStep.ON_THE_WAY,
-        stepTimestamps = mapOf(
-            DispatchStep.ACCEPTED to "09:17 AM",
-            DispatchStep.DISPATCHED to "09:20 AM"
-        ),
-        etaMinutes = 11,
-        distanceKm = 5.8
-    )
-)
-
-private fun defaultNotifications() = listOf(
-    HospitalNotification(
-        id = "NOTIF-1",
-        type = NotificationType.NEW_EMERGENCY,
-        title = "New Emergency Alert",
-        subtitle = "ACC-2025-0342 • 2 victims reported",
-        timestamp = "2 min ago",
-        isRead = false,
-        targetEmergencyId = "ACC-2025-0342"
-    ),
-    HospitalNotification(
-        id = "NOTIF-2",
-        type = NotificationType.AMBULANCE_DISPATCHED,
-        title = "Ambulance Dispatched",
-        subtitle = "MP04 CD 5678 • ACC-2025-0338",
-        timestamp = "5 min ago",
-        isRead = false,
-        targetEmergencyId = "ACC-2025-0338"
-    ),
-    HospitalNotification(
-        id = "NOTIF-3",
-        type = NotificationType.PATIENT_ADMITTED,
-        title = "Patient Admitted",
-        subtitle = "Rajesh Kumar • ACC-2025-0340",
-        timestamp = "18 min ago",
-        isRead = false,
-        targetAdmissionId = "PAT-1"
-    ),
-    HospitalNotification(
-        id = "NOTIF-4",
-        type = NotificationType.EMERGENCY_ACCEPTED,
-        title = "Emergency Accepted",
-        subtitle = "ACC-2025-0340 accepted",
-        timestamp = "25 min ago",
-        isRead = true,
-        targetEmergencyId = "ACC-2025-0340"
-    )
-)
-
-private fun defaultAdmissions() = listOf(
-    PatientAdmission(
-        id = "PAT-1",
-        emergencyId = "ACC-2025-0340",
-        patientName = "Rajesh Kumar",
-        age = 28,
-        gender = "Male",
-        injuryInfo = "Head injury",
-        admissionDateTime = "12 Jan, 11:20 AM",
-        admissionType = AdmissionType.EMERGENCY,
-        admissionStatus = AdmissionStatus.ADMITTED,
-        notes = "Under observation, CT scan advised."
-    ),
-    PatientAdmission(
-        id = "PAT-2",
-        emergencyId = "ACC-2025-0340",
-        patientName = "Aman Verma",
-        age = 24,
-        gender = "Male",
-        injuryInfo = "Right leg fracture",
-        admissionDateTime = "12 Jan, 11:25 AM",
-        admissionType = AdmissionType.TRAUMA_ICU,
-        admissionStatus = AdmissionStatus.ADMITTED,
-        notes = "Orthopedic evaluation and splint applied."
-    ),
-    PatientAdmission(
-        id = "PAT-3",
-        emergencyId = "ACC-2025-0340",
-        patientName = "Pooja Singh",
-        age = 32,
-        gender = "Female",
-        injuryInfo = "Minor lacerations & shock",
-        admissionDateTime = "12 Jan, 10:40 AM",
-        admissionType = AdmissionType.OBSERVATION,
-        admissionStatus = AdmissionStatus.ADMITTED,
-        notes = "Vitals stable, IV fluids started."
-    ),
-    PatientAdmission(
-        id = "PAT-4",
-        emergencyId = "ACC-2025-0338",
-        patientName = "Vikram Das",
-        age = 40,
-        gender = "Male",
-        injuryInfo = "Rib contusion",
-        admissionDateTime = "11 Jan, 09:15 PM",
-        admissionType = AdmissionType.EMERGENCY,
-        admissionStatus = AdmissionStatus.ADMITTED,
-        notes = "Chest X-ray clear, pain management ongoing."
-    ),
-    PatientAdmission(
-        id = "PAT-5",
-        emergencyId = "ACC-2025-0331",
-        patientName = "Neha Joshi",
-        age = 29,
-        gender = "Female",
-        injuryInfo = "Wrist sprain",
-        admissionDateTime = "10 Jan, 04:10 PM",
-        admissionType = AdmissionType.OBSERVATION,
-        admissionStatus = AdmissionStatus.DISCHARGED,
-        notes = "Discharged in stable condition with follow-up."
-    )
-)

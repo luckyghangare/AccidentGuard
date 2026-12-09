@@ -1,6 +1,9 @@
 
 package com.accidentguard.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +51,7 @@ import com.accidentguard.ui.emergency.EmergencyTimelineScreen
 import com.accidentguard.ui.emergency.HospitalResponseScreen
 import com.accidentguard.ui.emergency.AmbulanceTrackingScreen
 import com.accidentguard.ui.emergency.AdmissionStatusScreen
+import com.accidentguard.ui.notification.UserNotificationsScreen
 import com.accidentguard.ui.profile.UserProfileScreen
 import com.accidentguard.viewmodel.*
 
@@ -181,7 +185,11 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
 
     NavHost(
         navController = navController,
-        startDestination = startDest
+        startDestination = startDest,
+        enterTransition = { fadeIn(animationSpec = tween(200)) },
+        exitTransition = { fadeOut(animationSpec = tween(160)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+        popExitTransition = { fadeOut(animationSpec = tween(160)) }
     ) {
 
         // ---------------------------------------------------------
@@ -530,6 +538,10 @@ fun AccidentGuardNavGraph(navController: NavHostController) {
 
         composable(Screen.UserProfile.route) {
             UserProfileScreen(navController, tokenManager)
+        }
+
+        composable(Screen.Notifications.route) {
+            UserNotificationsScreen(navController)
         }
 
         // ---------------------------------------------------------

@@ -1,5 +1,6 @@
 package com.accidentguard.ui.vehicle
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,7 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,8 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.accidentguard.R
-import com.accidentguard.data.model.Vehicle
-import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.MonitoringStatusIndicator
+import com.accidentguard.ui.components.TelemetrySkeletonCard
+import com.accidentguard.ui.components.UserBottomNavigation
+import com.accidentguard.ui.components.UserTopBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.VehicleManagementViewModel
@@ -37,12 +40,12 @@ data class VehicleDisplayItem(
     val isActive: Boolean
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyVehiclesScreen(
     navController: NavController,
     viewModel: VehicleManagementViewModel
 ) {
+    val colors = LocalUserColors.current
     val state by viewModel.uiState.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -65,51 +68,42 @@ fun MyVehiclesScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "My Vehicles",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Dashboard.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "My Vehicles",
+                subtitle = "${vehicles.size} registered vehicles",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Dashboard.route)
                     }
                 },
                 actions = {
                     IconButton(onClick = { navController.navigate(Screen.AddVehicle.route) }) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Vehicle", tint = Color.White)
-                        }
+                        Icon(Icons.Rounded.Add, contentDescription = "Add Vehicle", tint = Color.White)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                }
             )
         },
-        bottomBar = { BottomNavigationBar(navController = navController) },
-        containerColor = CanvasBackground
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { navController.navigate(Screen.AddVehicle.route) },
+                containerColor = UserElectricBlue,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Add Vehicle")
+            }
+        },
+        bottomBar = { UserBottomNavigation(navController = navController) },
+        containerColor = colors.background
     ) { padding ->
         if (state.isLoading && vehicles.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
+                    .padding(padding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CircularProgressIndicator(color = BrandPurplePrimary)
+                repeat(3) { TelemetrySkeletonCard(heightDp = 128) }
             }
         } else if (vehicles.isEmpty()) {
             Column(
@@ -122,16 +116,16 @@ fun MyVehiclesScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(76.dp)
                         .clip(CircleShape)
-                        .background(BrandPurpleLight),
+                        .background(colors.iconSoftBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DirectionsCar,
+                        imageVector = Icons.Rounded.DirectionsCar,
                         contentDescription = null,
-                        tint = BrandPurplePrimary,
-                        modifier = Modifier.size(36.dp)
+                        tint = UserElectricBlue,
+                        modifier = Modifier.size(38.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
@@ -139,21 +133,21 @@ fun MyVehiclesScreen(
                     text = "No Vehicles Added",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Add your vehicle to start accident monitoring.",
+                    text = "Add your vehicle to pair ESP32 telemetry and crash monitoring.",
                     fontSize = 14.sp,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
                 Spacer(modifier = Modifier.height(20.dp))
                 Button(
                     onClick = { navController.navigate(Screen.AddVehicle.route) },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandPurplePrimary)
+                    colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Add Vehicle", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -164,9 +158,10 @@ fun MyVehiclesScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 76.dp)
             ) {
-                items(vehicles) { vehicle ->
+                items(vehicles, key = { it.id }) { vehicle ->
                     VehicleCard(
                         vehicle = vehicle,
                         onManageSensors = { navController.navigate(Screen.VehicleMonitoring.route) }
@@ -182,10 +177,11 @@ fun VehicleCard(
     vehicle: VehicleDisplayItem,
     onManageSensors: () -> Unit
 ) {
+    val colors = LocalUserColors.current
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGrey),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+        border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onManageSensors() }
@@ -195,19 +191,18 @@ fun VehicleCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Vehicle Thumbnail Icon
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(BrandPurpleLight),
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.iconSoftBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = if (vehicle.isCar) R.drawable.ic_shield_car else R.drawable.ic_bike),
                         contentDescription = vehicle.name,
-                        tint = BrandPurplePrimary,
-                        modifier = Modifier.size(36.dp)
+                        tint = UserElectricBlue,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
@@ -218,109 +213,43 @@ fun VehicleCard(
                         text = vehicle.name,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = vehicle.vehicleNumber,
                         fontSize = 13.sp,
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
                 }
 
-                IconButton(onClick = onManageSensors) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Options",
-                        tint = TextMuted
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Specs Row (Calendar, Fuel)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_calendar_event),
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = vehicle.year, fontSize = 12.sp, color = TextSecondary)
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_fuel),
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = vehicle.fuelType, fontSize = 12.sp, color = TextSecondary)
-                }
+                MonitoringStatusIndicator(
+                    label = if (vehicle.isActive) "ACTIVE" else "STANDBY",
+                    color = if (vehicle.isActive) UserSafeGreen else colors.textMuted,
+                    isLivePulse = vehicle.isActive
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = colors.divider)
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Status Badge Pill
-            if (vehicle.isActive) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ActiveGreenLight
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = ActiveGreen,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Monitoring Active",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActiveGreen
-                        )
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF3F4F6)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(TextMuted)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Inactive",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary
-                        )
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tap to open live sensor telemetry",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "Manage Sensors",
+                    tint = colors.textMuted
+                )
             }
         }
     }
 }
-

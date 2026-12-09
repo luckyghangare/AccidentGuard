@@ -1,15 +1,17 @@
 ﻿package com.accidentguard.hospitalmodule.models
 
-enum class EmergencySeverity(val label: String) {
-    HIGH("High"),
-    MEDIUM("Medium"),
-    LOW("Low")
+enum class EmergencySeverity(val label: String, val priorityWeight: Int) {
+    CRITICAL("Critical", 4),
+    HIGH("High", 3),
+    MEDIUM("Medium", 2),
+    LOW("Low", 1)
 }
 
 enum class EmergencyStatus(val label: String) {
     PENDING("Pending"),
     ACCEPTED("Accepted"),
     DISPATCHED("Dispatched"),
+    ADMITTED("Admitted"),
     REJECTED("Rejected"),
     COMPLETED("Completed")
 }
@@ -29,19 +31,36 @@ data class EmergencyAlert(
     val longitude: Double,
     val distanceKm: Double,
     val etaMinutes: Int,
+    val impactG: Double = 0.0,
+    val mapsUrl: String? = null,
     val rejectionReason: String? = null,
     val rejectionRemarks: String? = null,
     val assignedAmbulanceId: String? = null,
+    val assignedAmbulanceNumber: String? = null,
+    val assignedDriverName: String? = null,
+    val assignedDriverPhone: String? = null,
+    val notes: String? = null,
+    val createdAt: String? = null,
+    val dispatchedAt: String? = null,
+    val admittedAt: String? = null,
     val backendAlertId: Long? = null,
+    val backendAccidentId: Long? = null,
     val victimName: String? = null,
     val victimPhone: String? = null,
-    val vehicleInfo: String? = null
-)
+    val victimEmail: String? = null,
+    val vehicleName: String? = null,
+    val vehicleNumber: String? = null
+) {
+    val hasValidCoordinates: Boolean
+        get() = latitude != 0.0 || longitude != 0.0
+}
 
 enum class AmbulanceStatus(val label: String) {
     AVAILABLE("Available"),
     DISPATCHED("Dispatched"),
-    MAINTENANCE("Maintenance")
+    ON_THE_WAY("On The Way"),
+    BUSY("Busy"),
+    OFFLINE("Offline")
 }
 
 data class Ambulance(
@@ -50,28 +69,36 @@ data class Ambulance(
     val vehicleType: String,
     val driverName: String,
     val driverPhone: String,
-    val status: AmbulanceStatus
+    val status: AmbulanceStatus,
+    val assignedEmergencyId: String? = null,
+    val currentLocation: String? = null
 )
 
 enum class DispatchStep(val label: String, val order: Int) {
-    ACCEPTED("Accepted", 0),
-    DISPATCHED("Dispatched", 1),
-    ON_THE_WAY("On the way", 2),
-    ARRIVED_AT_SCENE("Arrived at scene", 3),
-    ARRIVED_AT_HOSPITAL("Arrived at hospital", 4),
-    COMPLETED("Completed", 5)
+    REPORTED("Emergency Reported", 0),
+    NOTIFIED("Hospital Notified", 1),
+    ACCEPTED("Emergency Accepted", 2),
+    ASSIGNED("Ambulance Assigned", 3),
+    DISPATCHED("Ambulance Dispatched", 4),
+    ARRIVED("Ambulance Arrived", 5),
+    ADMITTED("Patient Admitted", 6),
+    COMPLETED("Emergency Completed", 7)
 }
 
 data class DispatchRecord(
     val emergencyId: String,
+    val backendAlertId: Long? = null,
     val ambulanceId: String,
     val ambulanceReg: String,
     val driverName: String,
     val driverPhone: String,
     val currentStep: DispatchStep,
     val stepTimestamps: Map<DispatchStep, String>,
-    val etaMinutes: Int,
-    val distanceKm: Double
+    val etaMinutes: Int?,
+    val distanceKm: Double?,
+    val accidentLat: Double,
+    val accidentLon: Double,
+    val lastUpdatedLabel: String
 )
 
 enum class NotificationType {
@@ -88,15 +115,22 @@ data class HospitalNotification(
     val subtitle: String,
     val timestamp: String,
     val isRead: Boolean,
-    val targetEmergencyId: String? = null,
-    val targetAdmissionId: String? = null
+    val targetEmergencyId: String? = null
 )
 
-enum class AdmissionType(val label: String) {
-    EMERGENCY("Emergency"),
-    TRAUMA_ICU("Trauma ICU"),
-    SURGICAL("Surgical"),
-    OBSERVATION("Observation")
+data class HospitalActivityEvent(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val timestamp: String,
+    val type: NotificationType,
+    val emergencyId: String? = null
+)
+
+enum class AdmissionPriority(val label: String) {
+    CRITICAL("Critical / ICU"),
+    URGENT("Urgent Trauma"),
+    STANDARD("Standard Observation")
 }
 
 enum class AdmissionStatus(val label: String) {
@@ -106,25 +140,30 @@ enum class AdmissionStatus(val label: String) {
 
 data class PatientAdmission(
     val id: String,
+    val backendAlertId: Long? = null,
     val emergencyId: String,
     val patientName: String,
-    val age: Int,
-    val gender: String,
-    val injuryInfo: String,
+    val contactPhone: String,
+    val contactEmail: String,
+    val vehicleInfo: String,
+    val injuryDescription: String,
+    val medicalCondition: String,
+    val admissionPriority: AdmissionPriority,
     val admissionDateTime: String,
-    val admissionType: AdmissionType,
     val admissionStatus: AdmissionStatus,
     val notes: String
 )
 
 data class HospitalProfile(
+    val id: Long = 0L,
     val name: String,
     val isActive: Boolean,
     val email: String,
     val phone: String,
     val address: String,
     val city: String,
-    val state: String,
     val latitude: String,
-    val longitude: String
+    val longitude: String,
+    val totalAmbulances: Int = 5,
+    val availableAmbulances: Int = 5
 )
