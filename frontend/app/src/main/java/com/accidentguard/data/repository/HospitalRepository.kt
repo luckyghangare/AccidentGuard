@@ -107,6 +107,19 @@ class HospitalRepository {
         }
     }
 
+    suspend fun getHospitalProfile(token: String): Result<Hospital> = withContext(Dispatchers.IO) {
+        try {
+            val response = api.getHospitalProfile("Bearer $token")
+            if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.failure(Exception(response.body()?.error?.message ?: "Failed to fetch hospital profile"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getNearbyHospitals(token: String, lat: Double, lon: Double): Result<List<Hospital>> = withContext(Dispatchers.IO) {
         try {
             android.util.Log.d("HospitalRepository", "getNearbyHospitals: Fetching for Lat: $lat, Lon: $lon")

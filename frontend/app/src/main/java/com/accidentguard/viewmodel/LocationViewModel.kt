@@ -20,6 +20,7 @@ import com.accidentguard.data.model.Accident
 import com.accidentguard.data.model.Hospital
 import com.accidentguard.data.model.EmergencyAlert
 import com.accidentguard.data.local.TokenManager
+import com.accidentguard.data.sync.LiveSyncHub
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -221,6 +222,8 @@ class LocationViewModel(application: Application) : AndroidViewModel(application
             lastUpdatedText = currentTime,
             isLoading = false
         )
+
+        LiveSyncHub.updateUserLocation(location.latitude, location.longitude)
 
         // Refresh safety data if we move more than 500 meters or if data hasn't been loaded
         val distance = FloatArray(1)

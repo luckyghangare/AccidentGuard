@@ -1,164 +1,355 @@
 package com.accidentguard.ui.emergency
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.accidentguard.R
-import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.*
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.LocationViewModel
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmergencyOverviewScreen(
     navController: NavController,
     onInitiateLiveCall: () -> Unit = {}
 ) {
+    val colors = LocalUserColors.current
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val locationViewModel: LocationViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val locationState by locationViewModel.uiState.collectAsState()
+
+    val activeEmergency = syncedList.firstOrNull {
+        it.hospitalStatus !in setOf("CANCELLED", "DISCHARGED", "COMPLETED")
+    }
+    val hasGpsReady = locationState.isGpsEnabled && locationState.hasPermission
+
+    var showSosConfirmDialog by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Emergency",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Dashboard.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "Emergency & SOS",
+                subtitle = if (activeEmergency != null) "Active Incident: ${activeEmergency.emergencyId}" else "Driver Safety Dispatch Hub",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Dashboard.route)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                }
             )
         },
-        bottomBar = { BottomNavigationBar(navController = navController) },
-        containerColor = CanvasBackground
+        bottomBar = { UserBottomNavigation(navController = navController) },
+        containerColor = colors.background
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Dual Car Collision Artwork
-            Surface(
-                modifier = Modifier.size(160.dp),
-                shape = CircleShape,
-                color = Color.White,
-                shadowElevation = 4.dp
+            // GPS Readiness Banner
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { navController.navigate(Screen.LiveLocation.route) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                border = BorderStroke(
+                    1.dp,
+                    if (hasGpsReady) UserSafeGreen.copy(alpha = 0.4f) else UserWarningOrange.copy(alpha = 0.45f)
+                )
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (hasGpsReady) colors.safeSoftBg else colors.warningSoftBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (hasGpsReady) Icons.Rounded.GpsFixed else Icons.Rounded.GpsOff,
+                            contentDescription = "GPS",
+                            tint = if (hasGpsReady) UserSafeGreen else UserWarningOrange
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasGpsReady) "GPS Dispatch Lock Ready" else "GPS Unavailable",
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (hasGpsReady) {
+                                String.format(Locale.US, "Lat %.4f, Lon %.4f", locationState.latitude, locationState.longitude)
+                            } else {
+                                "Enable device location & permission for accurate hospital dispatch"
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_crash_cars),
-                        contentDescription = "Collision Graphic",
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(120.dp)
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.textMuted
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
-
-            Text(
-                text = "No Active Emergency",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Your ride is safe. In case of an accident, you can send an emergency alert.",
-                fontSize = 14.sp,
-                color = TextSecondary,
-                textAlign = TextAlign.Center,
-                lineHeight = 22.sp
-            )
-
-            Spacer(modifier = Modifier.height(48.dp))
-
-            // Action Button 1: Solid Red "Report Accident / SOS"
-            Button(
-                onClick = { navController.navigate(Screen.CrashAlert.route) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed)
+            // Large Interactive SOS Button Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                border = BorderStroke(1.dp, colors.cardBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (colors.isDark) 0.dp else 3.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Send,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Report Accident / SOS",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(148.dp)
+                            .clip(CircleShape)
+                            .background(UserDangerRed.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(118.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(UserDangerRed, UserCriticalRed)
+                                    )
+                                )
+                                .clickable { showSosConfirmDialog = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sos,
+                                    contentDescription = "Trigger SOS",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                                Text(
+                                    text = "TAP FOR SOS",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.7.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = if (activeEmergency != null) "Incident Active: ${activeEmergency.emergencyId}" else "Emergency Assistance Ready",
+                        color = if (activeEmergency != null) UserDangerRed else colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (activeEmergency != null) {
+                            "Hospital status is ${activeEmergency.hospitalStatus.replace('_', ' ')} at ${activeEmergency.hospitalName}."
+                        } else {
+                            "Tap the SOS button to start an emergency countdown and notify hospitals & emergency contacts."
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 19.sp
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (activeEmergency != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                    border = BorderStroke(1.dp, UserElectricBlue.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Live Response Tracking",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            MonitoringStatusIndicator(
+                                label = activeEmergency.hospitalStatus.replace('_', ' '),
+                                color = UserElectricBlue,
+                                isLivePulse = true
+                            )
+                        }
 
-            // Action Button 2: Purple "Emergency Call (Live)"
-            OutlinedButton(
-                onClick = {
-                    // Navigate to Call transition or active call with session 1
-                    navController.navigate(Screen.ActiveCallTransition.createRoute(1, "Emergency Center"))
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = BrandPurplePrimary
-                ),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, BrandPurplePrimary)
+                        Text(
+                            text = "${activeEmergency.hospitalName} · ${activeEmergency.distanceKm} km away",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+
+                        if (!activeEmergency.ambulanceNumber.isNullOrBlank()) {
+                            Text(
+                                text = "Ambulance ${activeEmergency.ambulanceNumber} (${activeEmergency.driverName ?: "En Route"})",
+                                color = UserSafeGreen,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                navController.navigate(Screen.EmergencyTimeline.createRoute(activeEmergency.emergencyId))
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = UserElectricBlue)
+                        ) {
+                            Text("Open Live Emergency Timeline", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    navController.navigate(Screen.HospitalResponse.createRoute(activeEmergency.emergencyId))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Hospital", fontSize = 12.sp, color = UserElectricBlue)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    navController.navigate(Screen.AmbulanceTracking.createRoute(activeEmergency.emergencyId))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Ambulance", fontSize = 12.sp, color = UserTeal)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    navController.navigate(Screen.AdmissionStatus.createRoute(activeEmergency.emergencyId))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Admission", fontSize = 12.sp, color = colors.textPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Secondary Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Call,
-                    contentDescription = null,
-                    tint = BrandPurplePrimary,
-                    modifier = Modifier.size(20.dp)
+                QuickActionCard(
+                    title = "Emergency Contacts",
+                    subtitle = "Call trusted contacts",
+                    icon = Icons.Rounded.ContactPhone,
+                    accentColor = UserSafeGreen,
+                    modifier = Modifier.weight(1f),
+                    onClick = { navController.navigate(Screen.EmergencyContacts.route) }
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Emergency Call (Live)",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandPurplePrimary
+                QuickActionCard(
+                    title = "Live Safety Map",
+                    subtitle = "Hospitals near you",
+                    icon = Icons.Rounded.LocalHospital,
+                    accentColor = UserElectricBlue,
+                    modifier = Modifier.weight(1f),
+                    onClick = { navController.navigate(Screen.LiveLocation.route) }
                 )
             }
         }
     }
-}
 
+    if (showSosConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showSosConfirmDialog = false },
+            containerColor = colors.cardSurface,
+            title = {
+                Text(
+                    text = "Confirm Emergency SOS",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Proceed to the SOS alert countdown screen? You will have 10 seconds to cancel before the emergency alert is sent.",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSosConfirmDialog = false
+                        navController.navigate(Screen.CrashAlert.route)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UserDangerRed)
+                ) {
+                    Text("Activate SOS", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSosConfirmDialog = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+}

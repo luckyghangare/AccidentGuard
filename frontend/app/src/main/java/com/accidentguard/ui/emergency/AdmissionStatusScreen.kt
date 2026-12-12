@@ -20,10 +20,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,6 +33,21 @@ fun AdmissionStatusScreen(
     navController: NavController,
     accidentId: String = "ACC-2025-0342"
 ) {
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val live = syncedList.find { it.emergencyId == accidentId }
+        ?: syncedList.firstOrNull { it.hospitalStatus != "CANCELLED" }
+
+    val statusLabel = when (live?.hospitalStatus?.uppercase()) {
+        "ADMITTED" -> "Admitted"
+        "DISCHARGED" -> "Discharged"
+        "COMPLETED" -> "Care Completed"
+        "DISPATCHED", "ON_THE_WAY", "ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL" -> "En Route to Hospital"
+        "ACCEPTED" -> "Accepted by Hospital"
+        "REJECTED" -> "Referred / Rejected"
+        else -> "Pending Admission"
+    }
+    val hospitalName = live?.hospitalName ?: "City Care Hospital"
     Scaffold(
         topBar = {
             TopAppBar(
@@ -98,16 +115,16 @@ fun AdmissionStatusScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Admitted",
+                        text = statusLabel,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = ActiveGreen
+                        color = if (statusLabel == "Admitted" || statusLabel == "Care Completed") ActiveGreen else BrandPurplePrimary
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "Victim(s) have been admitted to\nRameshwari Hospital.",
+                        text = "Emergency ${live?.emergencyId ?: accidentId}\n$hospitalName",
                         fontSize = 14.sp,
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
@@ -121,24 +138,24 @@ fun AdmissionStatusScreen(
                     // Detail rows with icons
                     DetailItem(
                         icon = Icons.Default.AccessTime,
-                        label = "Admitted At",
-                        value = "10:52 AM, 12 Jan 2025"
+                        label = "Updated At",
+                        value = live?.dateTime?.ifBlank { "Just now" } ?: "10:52 AM, 12 Jan 2025"
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     DetailItem(
                         icon = Icons.Default.MeetingRoom,
-                        label = "Ward",
-                        value = "Emergency Ward"
+                        label = "Ward / Notes",
+                        value = live?.admissionNotes?.ifBlank { "Emergency Ward" } ?: "Emergency Ward"
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     DetailItem(
                         icon = Icons.Default.Group,
-                        label = "Victims Admitted",
-                        value = "2"
+                        label = "Ambulance",
+                        value = live?.ambulanceNumber ?: "Assigned"
                     )
                 }
             }

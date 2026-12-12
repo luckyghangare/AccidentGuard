@@ -30,6 +30,7 @@ sealed class Screen(val route: String) {
         fun createRoute(accidentId: String = "ACC-2025-0342") = "admission_status?accidentId=$accidentId"
     }
     object UserProfile : Screen("user_profile")
+    object Notifications : Screen("user_notifications")
 
     // Safety & Security Screens
     object PermissionRequired : Screen("permission_required")

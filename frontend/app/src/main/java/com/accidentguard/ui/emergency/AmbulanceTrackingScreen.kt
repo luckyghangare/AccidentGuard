@@ -25,10 +25,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
+import com.accidentguard.viewmodel.UserEmergencySyncViewModel
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -44,6 +46,10 @@ fun AmbulanceTrackingScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val syncViewModel: UserEmergencySyncViewModel = viewModel()
+    val syncedList by syncViewModel.syncedEmergencies.collectAsState()
+    val live = syncedList.find { it.emergencyId == accidentId }
+        ?: syncedList.firstOrNull { it.hospitalStatus != "CANCELLED" }
 
     // Initialize Osmdroid Configuration safely
     LaunchedEffect(Unit) {
@@ -75,18 +81,28 @@ fun AmbulanceTrackingScreen(
         }
     }
 
-    // Coordinates: Emergency Location & Hospital & Ambulance
-    val accidentLocation = remember { GeoPoint(23.2599, 77.4126) }
-    val hospitalLocation = remember { GeoPoint(23.2650, 77.4200) }
-    val ambulanceLocation = remember { GeoPoint(23.2620, 77.4160) }
+    // Coordinates: Emergency Location & Hospital & Ambulance (synced live)
+    val accidentLocation = remember(live?.latitude, live?.longitude) {
+        GeoPoint(live?.latitude ?: 23.2599, live?.longitude ?: 77.4126)
+    }
+    val hospitalLocation = remember(live?.hospitalLat, live?.hospitalLon) {
+        GeoPoint(live?.hospitalLat ?: 23.2650, live?.hospitalLon ?: 77.4200)
+    }
+    val ambulanceLocation = remember(accidentLocation, hospitalLocation) {
+        GeoPoint(
+            (accidentLocation.latitude + hospitalLocation.latitude) / 2.0,
+            (accidentLocation.longitude + hospitalLocation.longitude) / 2.0
+        )
+    }
 
-    LaunchedEffect(mapView) {
+    LaunchedEffect(mapView, accidentLocation, hospitalLocation, live?.ambulanceNumber, live?.hospitalName) {
+        mapView.overlays.clear()
         mapView.controller.setCenter(ambulanceLocation)
 
         // Add ambulance marker
         val ambMarker = Marker(mapView).apply {
             position = ambulanceLocation
-            title = "Ambulance MP04 AB 1234 (En Route)"
+            title = "Ambulance ${live?.ambulanceNumber ?: "MP04 AB 1234"} (${live?.hospitalStatus ?: "En Route"})"
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         }
         mapView.overlays.add(ambMarker)
@@ -94,7 +110,7 @@ fun AmbulanceTrackingScreen(
         // Add hospital marker
         val hospMarker = Marker(mapView).apply {
             position = hospitalLocation
-            title = "Rameshwari Hospital"
+            title = live?.hospitalName ?: "City Care Hospital"
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         }
         mapView.overlays.add(hospMarker)
@@ -143,6 +159,12 @@ fun AmbulanceTrackingScreen(
                 .padding(padding)
         ) {
             // Horizontal Phase Stepper: Dispatched -> En Route -> Arrived -> Admitted
+            val st = live?.hospitalStatus?.uppercase() ?: "ON_THE_WAY"
+            val isDispatched = st in setOf("DISPATCHED", "ON_THE_WAY", "ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "COMPLETED")
+            val isEnRouteDone = st in setOf("ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "COMPLETED")
+            val isArrived = st in setOf("ARRIVED_AT_SCENE", "ARRIVED_AT_HOSPITAL", "ADMITTED", "COMPLETED")
+            val isAdmitted = st in setOf("ADMITTED", "COMPLETED")
+
             Surface(
                 color = Color.White,
                 shadowElevation = 2.dp,
@@ -155,13 +177,13 @@ fun AmbulanceTrackingScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PhaseChip("Dispatched", isDone = true, isActive = false)
-                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(ActiveGreen))
-                    PhaseChip("En Route", isDone = false, isActive = true)
-                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(Color(0xFFE5E7EB)))
-                    PhaseChip("Arrived", isDone = false, isActive = false)
-                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(Color(0xFFE5E7EB)))
-                    PhaseChip("Admitted", isDone = false, isActive = false)
+                    PhaseChip("Dispatched", isDone = isDispatched, isActive = st == "DISPATCHED")
+                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(if (isDispatched) ActiveGreen else Color(0xFFE5E7EB)))
+                    PhaseChip("En Route", isDone = isEnRouteDone, isActive = st == "ON_THE_WAY")
+                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(if (isArrived) ActiveGreen else Color(0xFFE5E7EB)))
+                    PhaseChip("Arrived", isDone = isAdmitted, isActive = st == "ARRIVED_AT_SCENE" || st == "ARRIVED_AT_HOSPITAL")
+                    Box(modifier = Modifier.width(20.dp).height(2.dp).background(if (isAdmitted) ActiveGreen else Color(0xFFE5E7EB)))
+                    PhaseChip("Admitted", isDone = isAdmitted, isActive = isAdmitted)
                 }
             }
 
@@ -228,14 +250,14 @@ fun AmbulanceTrackingScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Ambulance MP04 AB 1234",
+                                text = "Ambulance ${live?.ambulanceNumber ?: "MP04 AB 1234"}",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Driver: Suresh Yadav",
+                                text = "Driver: ${live?.driverName ?: "Suresh Yadav"}",
                                 fontSize = 13.sp,
                                 color = TextSecondary
                             )
@@ -244,7 +266,7 @@ fun AmbulanceTrackingScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Metric Chips Row: ETA 8 min | Distance 2.8 km
+                    // Metric Chips Row: ETA | Distance
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -267,7 +289,7 @@ fun AmbulanceTrackingScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text("ETA", fontSize = 10.sp, color = TextMuted)
-                                    Text("8 min", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPurpleDark)
+                                    Text("${live?.etaMinutes ?: 8} min", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPurpleDark)
                                 }
                             }
                         }
@@ -290,7 +312,7 @@ fun AmbulanceTrackingScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text("Distance", fontSize = 10.sp, color = TextMuted)
-                                    Text("2.8 km", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPurpleDark)
+                                    Text("${live?.distanceKm ?: 2.8} km", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPurpleDark)
                                 }
                             }
                         }

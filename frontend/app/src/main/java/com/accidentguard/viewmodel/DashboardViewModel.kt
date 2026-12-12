@@ -4,9 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.accidentguard.data.local.TokenManager
-import com.accidentguard.data.model.GpsLocation
-import com.accidentguard.data.model.SensorReading
-import com.accidentguard.data.model.Vehicle
 import com.accidentguard.data.repository.GpsRepository
 import com.accidentguard.data.repository.SensorRepository
 import com.accidentguard.data.repository.VehicleRepository
@@ -21,7 +18,7 @@ data class DashboardUiState(
     val vehicleStatus: String = "Not connected",
     val speedKmh: Float = 0.0f,
     val obstacleDistanceCm: Float = 0.0f,
-    val obstacleStatus: String = "UNKNOWN",
+    val obstacleStatus: String = "STANDBY",
     val gpsStatus: String = "Not connected",
     val batteryPercent: Int = 0,
     val distanceTodayKm: Float = 0.0f,
@@ -29,6 +26,8 @@ data class DashboardUiState(
     val maxSpeedKmh: Float = 0.0f,
     val suddenBrakes: Int = 0,
     val safetyStatusText: String = "Add a vehicle to start monitoring",
+    val hasSensorTelemetry: Boolean = false,
+    val hasGpsFix: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -55,28 +54,30 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val userName = tokenManager.getUserName()
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, userName = userName)
+            _uiState.value = _uiState.value.copy(isLoading = true, userName = userName, errorMessage = null)
 
-            // Fetch user's vehicles
             val vehicleRes = vehicleRepo.getVehicles(token)
             val vehicleList = vehicleRes.getOrNull() ?: emptyList()
             val vehicle = vehicleList.firstOrNull()
 
             if (vehicle != null) {
-                // Fetch latest GPS for this user's specific vehicle
                 val gpsRes = gpsRepo.getLatestLocation(token, vehicle.id)
                 val gps = gpsRes.getOrNull()
 
-                // Fetch latest Sensor reading for this user's specific vehicle
                 val sensorRes = sensorRepo.getLatestSensorReading(token, vehicle.id)
                 val sensor = sensorRes.getOrNull()
 
-                val currentDist = sensor?.obstacleDistance ?: 68.0f
-                val obstacleStatusText = when {
-                    currentDist < 10 -> "CRITICAL"
-                    currentDist <= 20 -> "DANGER"
-                    currentDist <= 50 -> "WARNING"
-                    else -> "SAFE"
+                val hasSensor = sensor != null
+                val currentDist = sensor?.obstacleDistance ?: 0.0f
+                val obstacleStatusText = if (!hasSensor) {
+                    "STANDBY"
+                } else {
+                    when {
+                        currentDist < 10 -> "CRITICAL"
+                        currentDist <= 20 -> "DANGER"
+                        currentDist <= 50 -> "WARNING"
+                        else -> "SAFE"
+                    }
                 }
 
                 _uiState.value = _uiState.value.copy(
@@ -87,16 +88,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     speedKmh = gps?.speed ?: 0.0f,
                     obstacleDistanceCm = currentDist,
                     obstacleStatus = obstacleStatusText,
-                    gpsStatus = "GPS Active",
+                    gpsStatus = if (gps != null) "GPS Active" else "Waiting GPS",
                     batteryPercent = vehicle.batteryLevel,
+                    hasSensorTelemetry = hasSensor,
+                    hasGpsFix = gps != null,
                     safetyStatusText = when {
+                        !hasSensor -> "Connected • Waiting for live ESP32 telemetry"
                         currentDist < 20 -> "Warning: Close obstacle detected"
-                        else -> "Vehicle is currently safe"
+                        else -> "Vehicle protection active & clear"
                     },
                     isLoading = false
                 )
             } else {
-                // User has no vehicle registered yet
                 _uiState.value = _uiState.value.copy(
                     userName = userName,
                     vehicleName = "No vehicle added",
@@ -104,14 +107,16 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     vehicleStatus = "Not connected",
                     speedKmh = 0.0f,
                     obstacleDistanceCm = 0.0f,
-                    obstacleStatus = "SAFE",
+                    obstacleStatus = "STANDBY",
                     gpsStatus = "No vehicle registered",
                     batteryPercent = 0,
-                    safetyStatusText = "Add a vehicle in Settings to start monitoring",
-                    isLoading = false
+                    hasSensorTelemetry = false,
+                    hasGpsFix = false,
+                    safetyStatusText = "Add a vehicle to start real-time monitoring",
+                    isLoading = false,
+                    errorMessage = vehicleRes.exceptionOrNull()?.message
                 )
             }
-
         }
     }
 }

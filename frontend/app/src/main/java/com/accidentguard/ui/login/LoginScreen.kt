@@ -341,9 +341,11 @@ fun LoginScreen(
             // Hospital / Emergency Center Login Outlined Button
             OutlinedButton(
                 onClick = {
-                    // Navigate or fill hospital login credentials
                     Toast.makeText(context, "Switching to Hospital Portal mode", Toast.LENGTH_SHORT).show()
-                    viewModel.login(emailOrPhone.ifBlank { "hospital1@accidentguard.com" }, password.ifBlank { "Hospital@123" })
+                    viewModel.login(
+                        emailOrPhone.ifBlank { "hospital1@accidentguard.com" },
+                        password.ifBlank { "Hospital@123" }
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
