@@ -291,7 +291,7 @@ class TokenManager(context: Context) {
     }
 
     fun getThemeMode(): Int {
-        return prefs.getInt(KEY_THEME_MODE, 0) // 0: System, 1: Light, 2: Dark
+        return prefs.getInt(KEY_THEME_MODE, 1) // 1: Light (default), 2: Dark
     }
 
     // --------------------------------------------------

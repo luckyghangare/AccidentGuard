@@ -24,55 +24,54 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Android & Gradle
 .gradle/
+.kotlin/
 build/
 app/build/
 frontend/build/
 frontend/app/build/
-frontend/local.properties
+HospitalModule_UI/build/
+HospitalModule_UI/app/build/
 local.properties
+frontend/local.properties
+HospitalModule_UI/local.properties
 *.apk
 *.aab
+*.hprof
+*.jks
+*.keystore
 build_out.txt
 .idea/
 *.iml
-.gradle
 Captures/
 .externalNativeBuild
 .cxx
+
+# Databases & Logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
 
 # IDE & OS
 .vscode/
 .DS_Store
 Thumbs.db
+Desktop.ini
 *.swp
+*.bak
+*.tmp
 *~
 
-# Environment secrets
+# Environment secrets & credentials
 .env
 .env.*
 !.env.example
-
-# Database SSL certificate
 backend/ca.pem
-
-# Environment secrets
-.env
-.env.*
-!.env.example
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# Android build output
-.gradle/
-build/
-local.properties
-
-# Firebase private service-account credentials
 service-account*.json

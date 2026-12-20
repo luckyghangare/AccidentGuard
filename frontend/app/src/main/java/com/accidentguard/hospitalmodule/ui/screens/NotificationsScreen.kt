@@ -1,4 +1,4 @@
-﻿package com.accidentguard.hospitalmodule.ui.screens
+package com.accidentguard.hospitalmodule.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -160,7 +160,7 @@ private fun NotificationCard(
     HospitalCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
-        containerColor = if (notification.isRead) White else Color(0xFFF8FBFF)
+        containerColor = if (notification.isRead) White else MedicalBlueLight.copy(alpha = 0.45f)
     ) {
         Row(
             modifier = Modifier

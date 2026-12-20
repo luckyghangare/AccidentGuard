@@ -132,7 +132,7 @@ fun AccidentHistoryScreen(
     Scaffold(
         topBar = {
             UserTopBar(
-                title = "Accident History",
+                title = "Emergency History",
                 subtitle = "${historyItems.size} recorded events",
                 onBackClick = {
                     if (!navController.popBackStack()) {

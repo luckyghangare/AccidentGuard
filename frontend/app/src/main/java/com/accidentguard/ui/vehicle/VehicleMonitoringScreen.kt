@@ -140,7 +140,7 @@ fun VehicleMonitoringScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                listOf(UserDeepNavy, UserDarkBlue, Color(0xFF2356A0))
+                                listOf(UserDarkBlue, UserElectricBlue)
                             )
                         )
                         .padding(20.dp)

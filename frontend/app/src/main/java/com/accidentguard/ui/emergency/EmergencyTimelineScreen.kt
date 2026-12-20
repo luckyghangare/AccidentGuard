@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.UserTopBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.UserEmergencySyncViewModel
@@ -127,25 +128,13 @@ fun EmergencyTimelineScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Emergency In Progress",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.Dashboard.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "Emergency In Progress",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Dashboard.route)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                }
             )
         },
         bottomBar = { BottomNavigationBar(navController = navController) },

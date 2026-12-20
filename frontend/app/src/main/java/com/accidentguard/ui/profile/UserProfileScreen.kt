@@ -113,8 +113,8 @@ fun UserProfileScreen(
     Scaffold(
         topBar = {
             UserTopBar(
-                title = "Driver Profile",
-                subtitle = "Account & safety configuration",
+                title = "My Profile",
+                subtitle = null,
                 onBackClick = {
                     if (!navController.popBackStack()) {
                         navController.navigate(Screen.Dashboard.route)
@@ -262,7 +262,7 @@ fun UserProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Sign Out",
+                        text = "Logout",
                         color = UserDangerRed,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold

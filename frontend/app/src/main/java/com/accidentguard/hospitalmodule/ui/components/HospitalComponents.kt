@@ -1,4 +1,4 @@
-﻿package com.accidentguard.hospitalmodule.ui.components
+package com.accidentguard.hospitalmodule.ui.components
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -103,7 +103,7 @@ val HealthcareGradientBrush = Brush.horizontalGradient(
 )
 
 val HealthcareHeaderBrush = Brush.verticalGradient(
-    colors = listOf(DeepNavy, NavyLight)
+    colors = listOf(DeepNavy, MedicalBlue)
 )
 
 @Composable

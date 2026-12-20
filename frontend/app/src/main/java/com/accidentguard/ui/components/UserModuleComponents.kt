@@ -48,47 +48,59 @@ fun UserTopBar(
 ) {
     val colors = LocalUserColors.current
     Surface(
-        color = if (colors.isDark) UserDarkSurface else UserDarkBlue,
+        color = Color.Transparent,
         shadowElevation = 2.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onBackClick != null) {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                .background(
+                    brush = if (colors.isDark) {
+                        Brush.verticalGradient(listOf(UserDarkSurface, UserDarkBackground))
+                    } else {
+                        Brush.verticalGradient(listOf(UserDarkBlue, UserElectricBlue))
+                    }
                 )
-                if (!subtitle.isNullOrBlank()) {
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBackClick != null) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 12.sp,
+                        text = title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         }
     }
 }
@@ -172,160 +184,95 @@ fun UserDashboardHeader(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
+        shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
         color = Color.Transparent
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(
-                        colors = listOf(UserDeepNavy, UserDarkBlue, Color(0xFF2356A0))
+                    Brush.verticalGradient(
+                        colors = listOf(UserDeepNavy, UserDarkBlue, UserElectricBlue)
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Brand + Protection Pill + Notifications
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f))
+                        .clickable { onProfileClick() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(UserElectricBlue, UserTeal)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = "AccidentGuard",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "AccidentGuard",
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "YOUR SAFETY, OUR PRIORITY",
-                                color = UserTeal,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.7.sp
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MonitoringStatusIndicator(
-                            label = protectionStatus,
-                            color = protectionColor,
-                            isLivePulse = protectionColor == UserSafeGreen || protectionColor == UserDangerRed
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .clickable { onNotificationsClick() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Notifications,
-                                contentDescription = "Notifications",
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            if (unreadCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(UserDangerRed),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (unreadCount > 9) "9+" else unreadCount.toString(),
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = initials,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onProfileClick() }
+                ) {
+                    Text(
+                        text = "Hello, ${driverName.ifBlank { "Driver" }} \uD83D\uDC4B",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Stay safe on every ride",
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Driver Identity Row
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable { onProfileClick() }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable { onNotificationsClick() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(UserElectricBlue),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initials,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Welcome Back, ${driverName.ifBlank { "Driver" }}!",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "$greeting · $vehicleSummary",
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Profile",
-                        tint = Color.White.copy(alpha = 0.7f)
+                        imageVector = Icons.Rounded.Notifications,
+                        contentDescription = "Notifications",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
+                    if (unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(UserDangerRed),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -752,56 +699,50 @@ fun QuickActionCard(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
         border = BorderStroke(1.dp, colors.cardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (colors.isDark) 0.dp else 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (colors.isDark) 0.dp else 3.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accentColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
                 Icon(
-                    imageVector = Icons.Rounded.ArrowOutward,
-                    contentDescription = null,
-                    tint = colors.textMuted,
-                    modifier = Modifier.size(16.dp)
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(25.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
                 color = colors.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = subtitle,
-                color = colors.textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (subtitle.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1060,7 +1001,7 @@ fun UserProfileCard(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        listOf(UserDeepNavy, UserDarkBlue, Color(0xFF2356A0))
+                        listOf(UserDarkBlue, UserElectricBlue)
                     )
                 )
                 .padding(20.dp)
@@ -1327,8 +1268,8 @@ fun UserBottomNavigation(
     val items = remember {
         listOf(
             UserNavDestination(Screen.Dashboard.route, "Home", Icons.Rounded.Home),
-            UserNavDestination(Screen.VehicleMonitoring.route, "Monitoring", Icons.Rounded.Speed),
-            UserNavDestination(Screen.EmergencyOverview.route, "Emergency", Icons.Rounded.Sos, isEmergency = true),
+            UserNavDestination(Screen.EmergencyOverview.route, "Accident", Icons.Rounded.NotificationsActive, isEmergency = false),
+            UserNavDestination(Screen.MyVehicles.route, "Vehicles", Icons.Rounded.DirectionsCar),
             UserNavDestination(Screen.AccidentHistory.route, "History", Icons.Rounded.History),
             UserNavDestination(Screen.UserProfile.route, "Profile", Icons.Rounded.Person)
         )
@@ -1358,6 +1299,10 @@ fun UserBottomNavigation(
                         Screen.AmbulanceTracking.route,
                         Screen.AdmissionStatus.route
                     ) -> true
+                    item.route == Screen.MyVehicles.route && currentRoute in setOf(
+                        Screen.AddVehicle.route,
+                        Screen.VehicleMonitoring.route
+                    ) -> true
                     item.route == Screen.UserProfile.route && currentRoute in setOf(
                         Screen.Settings.route,
                         Screen.SecuritySettings.route
@@ -1365,7 +1310,7 @@ fun UserBottomNavigation(
                     else -> false
                 }
 
-                val activeTint = if (item.isEmergency) UserDangerRed else UserElectricBlue
+                val activeTint = UserElectricBlue
                 val tintColor by animateColorAsState(
                     targetValue = if (isSelected) activeTint else colors.textMuted,
                     label = "navTint"

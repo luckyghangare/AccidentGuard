@@ -58,7 +58,7 @@ private val LightExtendedColors = UserExtendedColors(
     isDark = false,
     background = UserCanvasLight,
     cardSurface = UserSurfaceWhite,
-    cardElevated = Color(0xFFF8FAFD),
+    cardElevated = Color(0xFFFBF9FF),
     cardBorder = UserLightBorder,
     divider = UserLightDivider,
     textPrimary = UserLightTextPrimary,
@@ -105,7 +105,7 @@ private val LightColorScheme = lightColorScheme(
     onBackground = UserLightTextPrimary,
     surface = UserSurfaceWhite,
     onSurface = UserLightTextPrimary,
-    surfaceVariant = Color(0xFFEDF2FA),
+    surfaceVariant = Color(0xFFF4E8FF),
     onSurfaceVariant = UserLightTextSecondary,
     outline = UserLightBorder,
     error = UserDangerRed,
@@ -164,9 +164,5 @@ fun AccidentGuardTheme(
 
 @Composable
 fun shouldUseDarkTheme(themeMode: Int): Boolean {
-    return when (themeMode) {
-        2 -> true
-        1 -> false
-        else -> isSystemInDarkTheme()
-    }
+    return themeMode == 2
 }

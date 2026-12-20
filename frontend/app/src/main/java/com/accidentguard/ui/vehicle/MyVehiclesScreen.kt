@@ -221,12 +221,33 @@ fun VehicleCard(
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (vehicle.year != "—") {
+                            Text(
+                                text = vehicle.year,
+                                fontSize = 12.sp,
+                                color = colors.textMuted
+                            )
+                        }
+                        if (vehicle.fuelType != "—") {
+                            Text(
+                                text = vehicle.fuelType,
+                                fontSize = 12.sp,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
                 }
 
-                MonitoringStatusIndicator(
-                    label = if (vehicle.isActive) "ACTIVE" else "STANDBY",
-                    color = if (vehicle.isActive) UserSafeGreen else colors.textMuted,
-                    isLivePulse = vehicle.isActive
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "Options",
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -239,10 +260,10 @@ fun VehicleCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Tap to open live sensor telemetry",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp
+                MonitoringStatusIndicator(
+                    label = if (vehicle.isActive) "Monitoring Active" else "Inactive",
+                    color = if (vehicle.isActive) UserSafeGreen else colors.textMuted,
+                    isLivePulse = vehicle.isActive
                 )
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,

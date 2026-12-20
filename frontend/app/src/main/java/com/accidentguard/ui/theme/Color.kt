@@ -6,38 +6,38 @@ import androidx.compose.ui.graphics.Color
 // AccidentGuard Premium Automotive + Healthcare Emergency Color System
 // =========================================================================
 
-// Primary Automotive & Healthcare Palette
-val UserDeepNavy = Color(0xFF142B4F)
-val UserDarkBlue = Color(0xFF1C3E73)
-val UserElectricBlue = Color(0xFF2878F0)
-val UserElectricBlueSoft = Color(0xFFEAF2FF)
-val UserTeal = Color(0xFF00BFA6)
-val UserTealSoft = Color(0xFFE0F9F5)
-val UserCanvasLight = Color(0xFFF3F6FB)
+// Primary Royal Purple / Deep Violet Brand Palette
+val UserDeepNavy = Color(0xFF4A1887)
+val UserDarkBlue = Color(0xFF6C2DB9)
+val UserElectricBlue = Color(0xFF5E17EB)
+val UserElectricBlueSoft = Color(0xFFF4E8FF)
+val UserTeal = Color(0xFF7B3FE4)
+val UserTealSoft = Color(0xFFF4E8FF)
+val UserCanvasLight = Color(0xFFF8F9FE)
 val UserSurfaceWhite = Color(0xFFFFFFFF)
 
 // Dark Mode Surfaces & Typography
-val UserDarkBackground = Color(0xFF0B1424)
-val UserDarkSurface = Color(0xFF132238)
-val UserDarkElevated = Color(0xFF1A2E4B)
-val UserDarkBorder = Color(0xFF273F63)
+val UserDarkBackground = Color(0xFF130B24)
+val UserDarkSurface = Color(0xFF1D1338)
+val UserDarkElevated = Color(0xFF281A4B)
+val UserDarkBorder = Color(0xFF3D2A6B)
 val UserDarkTextPrimary = Color(0xFFF8FAFC)
-val UserDarkTextSecondary = Color(0xFF94A3B8)
+val UserDarkTextSecondary = Color(0xFFB4A9D6)
 
 // Light Mode Typography & Borders
-val UserLightTextPrimary = Color(0xFF101D32)
-val UserLightTextSecondary = Color(0xFF5A6B82)
-val UserLightTextMuted = Color(0xFF8C9BB0)
-val UserLightBorder = Color(0xFFE2E8F0)
-val UserLightDivider = Color(0xFFEEF2F7)
+val UserLightTextPrimary = Color(0xFF1A1429)
+val UserLightTextSecondary = Color(0xFF5D5475)
+val UserLightTextMuted = Color(0xFF8E85A8)
+val UserLightBorder = Color(0xFFE6E0F2)
+val UserLightDivider = Color(0xFFEFEBF7)
 
 // Semantic Status Colors
-val UserSafeGreen = Color(0xFF16A36A)
-val UserSafeGreenSoft = Color(0xFFE6F7EF)
-val UserWarningOrange = Color(0xFFF5A623)
-val UserWarningOrangeSoft = Color(0xFFFFF5E0)
-val UserDangerRed = Color(0xFFEF4444)
-val UserDangerRedSoft = Color(0xFFFEE8E8)
+val UserSafeGreen = Color(0xFF16A34A)
+val UserSafeGreenSoft = Color(0xFFDCFCE7)
+val UserWarningOrange = Color(0xFFF59E0B)
+val UserWarningOrangeSoft = Color(0xFFFEF3C7)
+val UserDangerRed = Color(0xFFE53935)
+val UserDangerRedSoft = Color(0xFFFEE2E2)
 val UserCriticalRed = Color(0xFFB91C1C)
 val UserCriticalRedDark = Color(0xFF7F1D1D)
 
@@ -49,9 +49,9 @@ val BrandPurplePrimary = UserElectricBlue
 val BrandPurpleDark = UserDarkBlue
 val BrandPurpleLight = UserElectricBlueSoft
 val BrandPurpleSurface = UserCanvasLight
-val BrandPurpleBorder = Color(0xFFD2E3FC)
-val BrandPurpleGradientStart = UserElectricBlue
-val BrandPurpleGradientEnd = UserDarkBlue
+val BrandPurpleBorder = Color(0xFFE0CCF8)
+val BrandPurpleGradientStart = Color(0xFF6C2DB9)
+val BrandPurpleGradientEnd = Color(0xFF5E17EB)
 
 val EmergencyRed = UserDangerRed
 val EmergencyRedDark = UserCriticalRed

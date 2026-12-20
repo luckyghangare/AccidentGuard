@@ -25,11 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.accidentguard.data.local.TokenManager
 import com.accidentguard.ui.components.CustomOutlinedTextField
-import com.accidentguard.ui.theme.BackgroundLight
-import com.accidentguard.ui.theme.PrimaryBlue
-import com.accidentguard.ui.theme.PrimaryBlueDark
-import com.accidentguard.ui.theme.TextPrimary
-import com.accidentguard.ui.theme.TextSecondary
+import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.AuthUiState
 import com.accidentguard.viewmodel.AuthViewModel
 
@@ -135,7 +131,7 @@ fun RegisterScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFE8EEF5),
+                color = BrandPurpleLight,
                 shadowElevation = 1.dp
             ) {
                 Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
@@ -158,7 +154,7 @@ fun RegisterScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (selectedRole == RegistrationRole.HOSPITAL) Color(0xFF00695C) else Color.Transparent)
+                            .background(if (selectedRole == RegistrationRole.HOSPITAL) BrandPurplePrimary else Color.Transparent)
                             .clickable { selectedRole = RegistrationRole.HOSPITAL }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -200,7 +196,7 @@ fun RegisterScreen(
                 }
             } else {
                 // Hospital Form
-                val hospTint = Color(0xFF00695C)
+                val hospTint = BrandPurplePrimary
                 CustomOutlinedTextField(value = hospitalName, onValueChange = { input -> hospitalName = input }, label = "Hospital Name", leadingIcon = Icons.Default.LocalHospital, tintColor = hospTint)
                 CustomOutlinedTextField(value = hospitalEmail, onValueChange = { input -> hospitalEmail = input }, label = "Official Email", leadingIcon = Icons.Default.Email, tintColor = hospTint)
                 CustomOutlinedTextField(value = hospitalPhone, onValueChange = { input -> hospitalPhone = input }, label = "Emergency Number", leadingIcon = Icons.Default.Phone, tintColor = hospTint)

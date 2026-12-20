@@ -1,4 +1,4 @@
-﻿package com.accidentguard.hospitalmodule.ui.screens
+package com.accidentguard.hospitalmodule.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -222,11 +222,12 @@ fun DashboardScreen(
         Scaffold(
             containerColor = HealthcareBackground,
             topBar = {
-                // Section 3A: Premium Healthcare Top Header
+                // Section 3A: Deep Purple Curved Hospital Header (Image 2)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(DeepNavy, NavyLight)))
+                        .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                        .background(Brush.verticalGradient(listOf(DeepNavy, MedicalBlue)))
                         .statusBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 14.dp)
                 ) {
@@ -258,19 +259,27 @@ fun DashboardScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Welcome Back, Hospital Team",
-                                    color = White.copy(alpha = 0.78f),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
                                     text = uiState.hospitalProfile.name,
                                     color = White,
-                                    fontSize = 17.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                val locationSubtitle = listOf(
+                                    uiState.hospitalProfile.address,
+                                    uiState.hospitalProfile.city
+                                ).filter { it.isNotBlank() }.joinToString(", ")
+                                if (locationSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = locationSubtitle,
+                                        color = White.copy(alpha = 0.82f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             IconButton(onClick = onRefresh) {
@@ -398,53 +407,47 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Section 3B: Emergency Overview (6 Premium Stat Cards)
+                    // Section 3B: 2x2 KPI Summary Cards (Image 2)
                     item {
-                        HospitalSectionHeader(
-                            title = "Emergency Overview",
-                            actionText = "All Cases",
-                            onActionClick = { onOpenEmergencies(null) }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 HospitalStatCard(
                                     modifier = Modifier.weight(1f),
-                                    value = uiState.totalEmergencyCases.toString(),
-                                    title = "Total Cases",
-                                    subtitle = "All incidents",
-                                    icon = Icons.Rounded.Assignment,
-                                    accentColor = DeepNavy,
-                                    accentBg = MedicalBlueLight,
-                                    onClick = { onOpenEmergencies(null) }
-                                )
-                                HospitalStatCard(
-                                    modifier = Modifier.weight(1f),
-                                    value = uiState.activeEmergenciesCount.toString(),
-                                    title = "Active Cases",
-                                    subtitle = "${uiState.pendingAlertsCount} pending",
+                                    value = uiState.pendingAlertsCount.toString(),
+                                    title = "Pending Alerts",
+                                    subtitle = "${uiState.activeEmergenciesCount} active cases",
                                     icon = Icons.Rounded.NotificationsActive,
                                     accentColor = EmergencyRed,
                                     accentBg = EmergencyRedBg,
                                     onClick = { onOpenEmergencies("Pending") }
                                 )
+                                HospitalStatCard(
+                                    modifier = Modifier.weight(1f),
+                                    value = uiState.activeDispatchesCount.toString(),
+                                    title = "Active Dispatches",
+                                    subtitle = "En route now",
+                                    icon = Icons.Rounded.LocalShipping,
+                                    accentColor = MedicalBlue,
+                                    accentBg = MedicalBlueLight,
+                                    onClick = { onNavigateBottomTab("tracking") }
+                                )
                             }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 HospitalStatCard(
                                     modifier = Modifier.weight(1f),
-                                    value = "${uiState.availableAmbulancesCount}/${uiState.totalAmbulancesCount}",
-                                    title = "Ambulances Ready",
-                                    subtitle = "${uiState.activeDispatchesCount} dispatched",
-                                    icon = Icons.Rounded.LocalShipping,
-                                    accentColor = TealAccent,
-                                    accentBg = TealLight,
+                                    value = uiState.availableAmbulancesCount.toString(),
+                                    title = "Available Ambulances",
+                                    subtitle = "${uiState.totalAmbulancesCount} total fleet",
+                                    icon = Icons.Rounded.DirectionsCar,
+                                    accentColor = SuccessGreen,
+                                    accentBg = SuccessGreenBg,
                                     onClick = { onOpenAmbulances("Available") }
                                 )
                                 HospitalStatCard(
@@ -453,45 +456,19 @@ fun DashboardScreen(
                                     title = "Admitted Patients",
                                     subtitle = "In hospital care",
                                     icon = Icons.Rounded.Hotel,
-                                    accentColor = SuccessGreen,
-                                    accentBg = SuccessGreenBg,
+                                    accentColor = TealAccent,
+                                    accentBg = TealLight,
                                     onClick = onOpenAdmissions
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                HospitalStatCard(
-                                    modifier = Modifier.weight(1f),
-                                    value = uiState.pendingAdmissionsCount.toString(),
-                                    title = "Pending Admissions",
-                                    subtitle = "Awaiting intake",
-                                    icon = Icons.Rounded.PendingActions,
-                                    accentColor = WarningOrange,
-                                    accentBg = WarningOrangeBg,
-                                    onClick = onOpenAdmitPatient
-                                )
-                                HospitalStatCard(
-                                    modifier = Modifier.weight(1f),
-                                    value = uiState.criticalCasesCount.toString(),
-                                    title = "Critical Cases",
-                                    subtitle = "High priority",
-                                    icon = Icons.Rounded.MedicalServices,
-                                    accentColor = EmergencyRed,
-                                    accentBg = EmergencyRedBg,
-                                    onClick = { onOpenEmergencies("Critical") }
                                 )
                             }
                         }
                     }
 
-                    // Section 3C: Live Emergency Alerts
+                    // Section 3C: Recent Emergency Alerts
                     item {
                         HospitalSectionHeader(
-                            title = "Live Emergency Alerts",
-                            actionText = "View All (${uiState.emergencies.size})",
+                            title = "Recent Emergency Alerts",
+                            actionText = "View All",
                             onActionClick = { onOpenEmergencies(null) }
                         )
                     }

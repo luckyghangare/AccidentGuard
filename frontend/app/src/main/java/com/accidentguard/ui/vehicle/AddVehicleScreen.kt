@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.accidentguard.R
 import com.accidentguard.ui.components.BottomNavigationBar
+import com.accidentguard.ui.components.UserTopBar
 import com.accidentguard.ui.navigation.Screen
 import com.accidentguard.ui.theme.*
 import com.accidentguard.viewmodel.VehicleManagementViewModel
@@ -68,25 +69,13 @@ fun AddVehicleScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Add Vehicle",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(Screen.MyVehicles.route)
-                        }
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            UserTopBar(
+                title = "Add Vehicle",
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.MyVehicles.route)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPurplePrimary)
+                }
             )
         },
         bottomBar = { BottomNavigationBar(navController = navController) },

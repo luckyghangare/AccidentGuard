@@ -2,12 +2,12 @@ package com.accidentguard.hospital.theme
 
 import androidx.compose.ui.graphics.Color
 
-val PrimaryPurple = Color(0xFF6726C8)
-val DarkPurple = Color(0xFF45118F)
-val LightPurple = Color(0xFFF4EEFF)
-val SoftLavender = Color(0xFFEBE0FF)
+val PrimaryPurple = Color(0xFF5E17EB)
+val DarkPurple = Color(0xFF6C2DB9)
+val LightPurple = Color(0xFFF4E8FF)
+val SoftLavender = Color(0xFFF4E8FF)
 val White = Color(0xFFFFFFFF)
-val BackgroundColor = Color(0xFFFAF8FF)
+val BackgroundColor = Color(0xFFF8F9FE)
 
 val SuccessGreen = Color(0xFF22C55E)
 val SuccessGreenBg = Color(0xFFDCFCE7)

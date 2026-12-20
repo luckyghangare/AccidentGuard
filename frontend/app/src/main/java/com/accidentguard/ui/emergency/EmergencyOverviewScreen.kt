@@ -51,8 +51,8 @@ fun EmergencyOverviewScreen(
     Scaffold(
         topBar = {
             UserTopBar(
-                title = "Emergency & SOS",
-                subtitle = if (activeEmergency != null) "Active Incident: ${activeEmergency.emergencyId}" else "Driver Safety Dispatch Hub",
+                title = "Emergency",
+                subtitle = if (activeEmergency != null) "Active Incident: ${activeEmergency.emergencyId}" else null,
                 onBackClick = {
                     if (!navController.popBackStack()) {
                         navController.navigate(Screen.Dashboard.route)
@@ -180,7 +180,7 @@ fun EmergencyOverviewScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = if (activeEmergency != null) "Incident Active: ${activeEmergency.emergencyId}" else "Emergency Assistance Ready",
+                        text = if (activeEmergency != null) "Incident Active: ${activeEmergency.emergencyId}" else "No Active Emergency",
                         color = if (activeEmergency != null) UserDangerRed else colors.textPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -191,13 +191,38 @@ fun EmergencyOverviewScreen(
                         text = if (activeEmergency != null) {
                             "Hospital status is ${activeEmergency.hospitalStatus.replace('_', ' ')} at ${activeEmergency.hospitalName}."
                         } else {
-                            "Tap the SOS button to start an emergency countdown and notify hospitals & emergency contacts."
+                            "Your ride is safe. In case of an accident, you can send an emergency alert."
                         },
                         color = colors.textSecondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp
                     )
+                    if (activeEmergency == null) {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Button(
+                            onClick = { showSosConfirmDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = UserDangerRed)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Send,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Report Accident / SOS",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 

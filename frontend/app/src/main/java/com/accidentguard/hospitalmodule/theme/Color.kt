@@ -1,38 +1,38 @@
-﻿package com.accidentguard.hospitalmodule.theme
+package com.accidentguard.hospitalmodule.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Healthcare Emergency Design System
-val DeepNavy = Color(0xFF10243A)
-val NavyLight = Color(0xFF1A3656)
-val MedicalBlue = Color(0xFF1976D2)
-val MedicalBlueLight = Color(0xFFE8F2FC)
-val TealAccent = Color(0xFF00A99D)
-val TealLight = Color(0xFFE0F7F5)
+// Royal Purple / Deep Violet Brand Palette
+val DeepNavy = Color(0xFF6C2DB9)
+val NavyLight = Color(0xFF5E17EB)
+val MedicalBlue = Color(0xFF5E17EB)
+val MedicalBlueLight = Color(0xFFF4E8FF)
+val TealAccent = Color(0xFF7B3FE4)
+val TealLight = Color(0xFFF4E8FF)
 
-val HealthcareBackground = Color(0xFFF4F7FB)
+val HealthcareBackground = Color(0xFFF8F9FE)
 val White = Color(0xFFFFFFFF)
-val SurfaceMuted = Color(0xFFF8FAFC)
+val SurfaceMuted = Color(0xFFF8F9FE)
 
-val EmergencyRed = Color(0xFFE53945)
-val EmergencyRedBg = Color(0xFFFDECEE)
+val EmergencyRed = Color(0xFFE53935)
+val EmergencyRedBg = Color(0xFFFEE2E2)
 val EmergencyRedText = Color(0xFFB91C1C)
 
 val WarningOrange = Color(0xFFF59E0B)
 val WarningOrangeBg = Color(0xFFFEF3C7)
 val WarningOrangeText = Color(0xFFB45309)
 
-val SuccessGreen = Color(0xFF16A36A)
+val SuccessGreen = Color(0xFF16A34A)
 val SuccessGreenBg = Color(0xFFDCFCE7)
 val SuccessGreenText = Color(0xFF15803D)
 
-val TextPrimary = Color(0xFF0F172A)
-val TextSecondary = Color(0xFF475569)
-val TextMuted = Color(0xFF94A3B8)
-val CardBorder = Color(0xFFE2E8F0)
-val DividerColor = Color(0xFFF1F5F9)
+val TextPrimary = Color(0xFF1A1429)
+val TextSecondary = Color(0xFF5D5475)
+val TextMuted = Color(0xFF8E85A8)
+val CardBorder = Color(0xFFE6E0F2)
+val DividerColor = Color(0xFFEFEBF7)
 
-// Compatibility aliases mapped cleanly to the new Healthcare palette
+// Compatibility aliases mapped cleanly to the Purple Healthcare palette
 val PrimaryPurple = MedicalBlue
 val DarkPurple = DeepNavy
 val LightPurple = MedicalBlueLight
